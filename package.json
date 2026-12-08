@@ -12,5 +12,11 @@
   "engines": {
     "node": ">=26 <27",
     "npm": ">=11"
+  },
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
   }
 }
