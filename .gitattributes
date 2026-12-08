@@ -1,0 +1,5 @@
+# Normaliza todo texto para LF no repositório, independente da máquina
+* text=auto eol=lf
+
+# Binários: nunca converter
+*.png binary
