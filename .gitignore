@@ -1,0 +1,17 @@
+# Dependências (reinstaladas a partir do package-lock.json)
+node_modules/
+
+# Saídas geradas por build e testes
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+
+# Segredos nunca entram no repositório; só o modelo
+.env
+.env.*
+!.env.example
+
+# Arquivos de sistema operacional
+.DS_Store
+Thumbs.db
