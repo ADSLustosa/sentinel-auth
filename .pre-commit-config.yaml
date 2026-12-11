@@ -22,4 +22,4 @@ repos:
         name: biome check
         entry: npx --no-install biome check --no-errors-on-unmatched
         language: system
-        types_or: [javascript, jsx, ts, tsx, json, yaml]
+        types_or: [javascript, jsx, ts, tsx, json, yaml, markdown]
