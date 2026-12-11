@@ -1,9 +1,6 @@
 <div align="center">
 
-# 🛡️ sentinel-auth
-
-**Adaptive authentication with AI-driven threat detection.**<br>
-Every sign-in gets a risk score, and the service decides: let it through, ask for a second factor, or block it.
+<img src="assets/banner.svg" alt="sentinel-auth: adaptive authentication. Every sign-in gets a risk score and is allowed, challenged or blocked in real time." width="100%">
 
 <br>
 
@@ -25,7 +22,7 @@ Every sign-in gets a risk score, and the service decides: let it through, ask fo
 </div>
 
 > [!NOTE]
-> **Built in public, one reviewed stage at a time.** This README only states what already exists in the code. Everything else is marked as _planned_ and becomes ✅ when the pull request that proves it is merged.
+> **Built in public, one reviewed stage at a time.** This README only states what already exists in the code. Everything else is marked as _planned_ and becomes ✅ when the pull request that proves it is merged. The banner and the diagram show the target behavior.
 
 ---
 
@@ -36,6 +33,10 @@ Every sign-in gets a risk score, and the service decides: let it through, ask fo
 ### What is it?
 
 When you log in to a website, most systems check one thing: **is the password right?** sentinel-auth also asks a second question: **does this attempt look like you?**
+
+![How sentinel-auth judges every sign-in: the request goes through context checks and a risk engine made of rules and an ML model, then it is allowed, challenged with a second factor or blocked. An LLM analyst summarizes incidents off the login path.](assets/how-it-works.svg)
+
+<sub>Target behavior, built in stages 8 to 10 of the [roadmap](#-roadmap).</sub>
 
 ### An analogy
 
@@ -58,14 +59,15 @@ Most account takeovers do not break passwords: they **reuse passwords leaked fro
 
 **Stage 1: monorepo foundation.** No application code yet, by design: the base comes first, so every next stage starts typed, linted, secret-scanned and checked by CI.
 
-| Area              | What is in place                                                                               |
-| ----------------- | ---------------------------------------------------------------------------------------------- |
-| Monorepo          | npm workspaces (`apps/*`, `packages/*`) with a single lockfile                                 |
-| TypeScript        | Strict base config shared by every workspace; TypeScript 7 (native compiler)                   |
-| `packages/shared` | Isomorphic package: the compiler **rejects** any Node.js-only or browser-only API in it        |
-| Code quality      | Biome as linter and formatter                                                                  |
-| Local guardrails  | pre-commit hooks: gitleaks secret scanning, private key detection, JSON/YAML validation, Biome |
-| CI                | GitHub Actions: `Typecheck and lint` and `Secret scan` (full history)                          |
+| Area              | What is in place                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Monorepo          | npm workspaces (`apps/*`, `packages/*`) with a single lockfile                                                                  |
+| TypeScript        | Strict base config shared by every workspace; TypeScript 7 (native compiler)                                                    |
+| `packages/shared` | Isomorphic package: the compiler **rejects** any Node.js-only or browser-only API in it                                         |
+| Code quality      | Biome as linter and formatter                                                                                                   |
+| Local guardrails  | pre-commit hooks: gitleaks secret scanning, private key detection, JSON/YAML validation, Biome                                  |
+| CI                | GitHub Actions: `Typecheck and lint` and `Secret scan` (full history)                                                           |
+| Visual identity   | `tools/brand`: animated banner and diagram generated from design tokens, in English and Portuguese, with reduced-motion support |
 
 ### 🔐 Supply-chain hardening
 
@@ -136,11 +138,12 @@ npm ci             # exact versions from package-lock.json
 pre-commit install # secret scanning and checks before every commit
 ```
 
-| Command             | What it does                           |
-| ------------------- | -------------------------------------- |
-| `npm run typecheck` | Type-checks every workspace            |
-| `npm run lint`      | Lint and formatting check (read-only)  |
-| `npm run lint:fix`  | Applies safe lint and formatting fixes |
+| Command             | What it does                                |
+| ------------------- | ------------------------------------------- |
+| `npm run typecheck` | Type-checks every workspace                 |
+| `npm run lint`      | Lint and formatting check (read-only)       |
+| `npm run lint:fix`  | Applies safe lint and formatting fixes      |
+| `npm run brand`     | Regenerates the README visuals in `assets/` |
 
 ---
 

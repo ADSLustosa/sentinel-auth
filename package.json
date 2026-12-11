@@ -7,7 +7,8 @@
   "private": true,
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "tools/*"
   ],
   "engines": {
     "node": ">=26 <27",
@@ -16,7 +17,8 @@
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "biome check",
-    "lint:fix": "biome check --write"
+    "lint:fix": "biome check --write",
+    "brand": "npm run build --workspace @sentinel-auth/brand"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

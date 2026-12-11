@@ -1,8 +1,8 @@
 <div align="center">
 
-# 🛡️ sentinel-auth
+<img src="assets/banner.pt-BR.svg" alt="sentinel-auth: autenticação adaptativa. Cada login recebe uma nota de risco e é liberado, desafiado ou bloqueado na hora." width="100%">
 
-**Autenticação adaptativa com detecção de ameaças por IA.**<br>
+<br>
 Cada login recebe uma nota de risco, e o serviço decide: liberar, pedir um segundo fator ou bloquear.
 
 <br>
@@ -25,7 +25,7 @@ Cada login recebe uma nota de risco, e o serviço decide: liberar, pedir um segu
 </div>
 
 > [!NOTE]
-> **Construído em público, uma etapa revisada por vez.** Este README só afirma o que já existe no código. O resto está marcado como _planejado_ e vira ✅ quando o pull request que o comprova é mesclado.
+> **Construído em público, uma etapa revisada por vez.** Este README só afirma o que já existe no código. O resto está marcado como _planejado_ e vira ✅ quando o pull request que o comprova é mesclado. O banner e o diagrama mostram o comportamento planejado.
 
 ---
 
@@ -36,6 +36,10 @@ Cada login recebe uma nota de risco, e o serviço decide: liberar, pedir um segu
 ### O que é?
 
 Quando você entra num site, a maioria dos sistemas confere uma coisa só: **a senha está certa?** O sentinel-auth faz uma segunda pergunta: **essa tentativa parece com você?**
+
+![Como o sentinel-auth julga cada login: a requisição passa por verificações de contexto e por um motor de risco feito de regras e de um modelo de ML, e então é liberada, desafiada com um segundo fator ou bloqueada. Um analista com LLM resume os incidentes fora do caminho do login.](assets/how-it-works.pt-BR.svg)
+
+<sub>Comportamento planejado, construído nas etapas 8 a 10 do [roadmap](#-roadmap).</sub>
 
 ### Uma analogia
 
@@ -58,14 +62,15 @@ A maioria das invasões de conta não quebra senhas: ela **reaproveita senhas va
 
 **Etapa 1: a fundação do monorepo.** Ainda não há código da aplicação, e isso é proposital: a base vem primeiro, para que cada etapa seguinte já comece tipada, com lint, varredura de segredos e verificação no CI.
 
-| Área                | O que está pronto                                                                                                   |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Monorepo            | npm workspaces (`apps/*`, `packages/*`) com um único lockfile                                                       |
-| TypeScript          | Configuração base estrita compartilhada por todos os workspaces; TypeScript 7 (compilador nativo)                   |
-| `packages/shared`   | Pacote isomórfico: o compilador **rejeita** qualquer API exclusiva do Node.js ou do navegador                       |
-| Qualidade de código | Biome como linter e formatador                                                                                      |
-| Proteções locais    | Ganchos do pre-commit: varredura de segredos com gitleaks, detecção de chave privada, validação de JSON/YAML, Biome |
-| CI                  | GitHub Actions: `Typecheck and lint` e `Secret scan` (histórico completo)                                           |
+| Área                | O que está pronto                                                                                                                       |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Monorepo            | npm workspaces (`apps/*`, `packages/*`) com um único lockfile                                                                           |
+| TypeScript          | Configuração base estrita compartilhada por todos os workspaces; TypeScript 7 (compilador nativo)                                       |
+| `packages/shared`   | Pacote isomórfico: o compilador **rejeita** qualquer API exclusiva do Node.js ou do navegador                                           |
+| Qualidade de código | Biome como linter e formatador                                                                                                          |
+| Proteções locais    | Ganchos do pre-commit: varredura de segredos com gitleaks, detecção de chave privada, validação de JSON/YAML, Biome                     |
+| CI                  | GitHub Actions: `Typecheck and lint` e `Secret scan` (histórico completo)                                                               |
+| Identidade visual   | `tools/brand`: banner e diagrama animados gerados a partir de tokens de design, em inglês e português, com suporte a movimento reduzido |
 
 ### 🔐 Proteção da cadeia de suprimentos
 
@@ -141,6 +146,7 @@ pre-commit install # varredura de segredos e verificações antes de cada commit
 | `npm run typecheck` | Verifica os tipos de todos os workspaces         |
 | `npm run lint`      | Verifica lint e formatação (somente leitura)     |
 | `npm run lint:fix`  | Aplica as correções seguras de lint e formatação |
+| `npm run brand`     | Regenera os visuais do README em `assets/`       |
 
 ---
 
