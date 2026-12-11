@@ -3,3 +3,7 @@
 
 # Binários: nunca converter
 *.png binary
+*.woff binary
+
+# SVGs gerados por tools/brand: o diff fica recolhido nos pull requests
+assets/*.svg linguist-generated=true

@@ -1,0 +1,13 @@
+{
+  "name": "@sentinel-auth/brand",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node src/build.ts",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11"
+  }
+}
