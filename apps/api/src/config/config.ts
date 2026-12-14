@@ -11,7 +11,13 @@ export const configSchema = z.object({
 export type AppConfig = z.infer<typeof configSchema>;
 
 export function loadConfig(
-  _env: Readonly<Record<string, string | undefined>>,
+  env: Readonly<Record<string, string | undefined>>,
 ): AppConfig {
-  throw new Error("not implemented");
+  const result = configSchema.safeParse(env);
+
+  if (!result.success) {
+    throw new Error(`Invalid configuration:\n${z.prettifyError(result.error)}`);
+  }
+
+  return result.data;
 }
