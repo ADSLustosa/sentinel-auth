@@ -7,12 +7,16 @@ import {
 } from "@nestjs/platform-fastify";
 import { AppModule } from "./app.module.ts";
 
-export function createApp(
+export async function createApp(
   nestOptions: NestApplicationOptions = {},
 ): Promise<NestFastifyApplication> {
-  return NestFactory.create<NestFastifyApplication>(
+  const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter(),
     nestOptions,
   );
+
+  app.useSecurityHeaders();
+
+  return app;
 }
