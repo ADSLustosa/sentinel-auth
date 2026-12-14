@@ -1,0 +1,8 @@
+import { createApp } from "./app.ts";
+import { loadConfig } from "./config/config.ts";
+
+const config = loadConfig(process.env);
+const app = await createApp();
+
+app.enableShutdownHooks();
+await app.listen(config.PORT, config.HOST);
