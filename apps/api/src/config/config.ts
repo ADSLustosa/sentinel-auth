@@ -1,0 +1,17 @@
+import { z } from "zod";
+
+export const configSchema = z.object({
+  NODE_ENV: z
+    .enum(["development", "test", "production"])
+    .default("development"),
+  HOST: z.ipv4().default("127.0.0.1"),
+  PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+});
+
+export type AppConfig = z.infer<typeof configSchema>;
+
+export function loadConfig(
+  _env: Readonly<Record<string, string | undefined>>,
+): AppConfig {
+  throw new Error("not implemented");
+}
