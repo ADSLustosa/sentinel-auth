@@ -19,7 +19,8 @@
     "lint": "biome check",
     "lint:fix": "biome check --write",
     "brand": "npm run build --workspace @sentinel-auth/brand",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "smoke:api": "bash scripts/smoke-api.sh"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
