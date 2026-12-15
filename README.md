@@ -57,23 +57,27 @@ Most account takeovers do not break passwords: they **reuse passwords leaked fro
 
 ## 🧭 What exists today
 
-**Stage 1: monorepo foundation.** No application code yet, by design: the base comes first, so every next stage starts typed, linted, secret-scanned and checked by CI.
+**Stage 2: local infrastructure and API skeleton.** The API starts, validates its configuration, answers a health check with hardened headers and shuts down gracefully, next to a local PostgreSQL and Valkey. There is no authentication logic yet, by design: it arrives from Stage 4 on, on top of a base that is already typed, tested and checked by CI.
 
-| Area              | What is in place                                                                                                                |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Monorepo          | npm workspaces (`apps/*`, `packages/*`) with a single lockfile                                                                  |
-| TypeScript        | Strict base config shared by every workspace; TypeScript 7 (native compiler)                                                    |
-| `packages/shared` | Isomorphic package: the compiler **rejects** any Node.js-only or browser-only API in it                                         |
-| Code quality      | Biome as linter and formatter                                                                                                   |
-| Local guardrails  | pre-commit hooks: gitleaks secret scanning, private key detection, JSON/YAML validation, Biome                                  |
-| CI                | GitHub Actions: `Typecheck and lint` and `Secret scan` (full history)                                                           |
-| Visual identity   | `tools/brand`: animated banner and diagram generated from design tokens, in English and Portuguese, with reduced-motion support |
+| Area                 | What is in place                                                                                                                                                                          |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Monorepo             | npm workspaces (`apps/*`, `packages/*`, `tools/*`) with a single lockfile                                                                                                                 |
+| TypeScript           | Strict base config shared by every workspace; TypeScript 7 (native compiler)                                                                                                              |
+| `apps/api`           | NestJS 12 on Fastify (native ESM): `GET /health`, configuration validated with Zod at startup (fails fast and never echoes values), security headers on every response, graceful shutdown |
+| `packages/shared`    | Isomorphic package: the compiler **rejects** any Node.js-only or browser-only API in it                                                                                                   |
+| Local infrastructure | Docker Compose with PostgreSQL 18 and Valkey 9: images pinned by digest, ports on `127.0.0.1` only, health checks, Valkey password kept out of the process list                           |
+| Code quality         | Biome as linter and formatter                                                                                                                                                             |
+| Tests                | Vitest, written test-first, plus a smoke test that boots the compiled build                                                                                                               |
+| Local guardrails     | pre-commit hooks: gitleaks secret scanning, private key detection, JSON/YAML validation, Biome                                                                                            |
+| CI                   | GitHub Actions: `Typecheck and lint`, `Secret scan` (full history) and `Tests` (tests, build, smoke test, generated-visuals check)                                                        |
+| Visual identity      | `tools/brand`: animated banner and diagram generated from design tokens, in English and Portuguese, with reduced-motion support                                                           |
 
 ### 🔐 Supply-chain hardening
 
 | Decision                                       | Why                                                                                   |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------- |
 | Actions pinned by commit SHA                   | A tag can be moved to malicious code; a commit cannot                                 |
+| Container images pinned by tag and digest      | A tag can be republished with different content; a digest names one exact image       |
 | `permissions: {}` and read-only tokens per job | A compromised action gets a token that cannot write to the repository                 |
 | `ignore-scripts=true`                          | Dependencies cannot run install scripts, a common malware entry point                 |
 | `save-exact=true` and `npm ci`                 | The code that runs is exactly the code in `package-lock.json`                         |
@@ -86,13 +90,13 @@ Most account takeovers do not break passwords: they **reuse passwords leaked fro
 ## 🧱 Planned architecture
 
 > [!IMPORTANT]
-> **Planned.** Nothing in this section exists yet. It is the target that the roadmap builds toward.
+> **Planned.** Only the API skeleton and the local databases exist so far. Everything else in this section is the target that the roadmap builds toward.
 
 ```mermaid
 flowchart LR
   web["apps/web<br/>React security console"] --> api["apps/api<br/>NestJS"]
   api --> pg[("PostgreSQL<br/>users, credentials,<br/>login events")]
-  api --> redis[("Redis<br/>sessions, rate limits")]
+  api --> redis[("Valkey<br/>sessions, rate limits")]
   api --> risk["Risk engine<br/>rules + ML anomaly model"]
   risk -. "incidents, off the login path" .-> llm["LLM incident analyst"]
 ```
@@ -109,26 +113,26 @@ Threat detection works in three layers:
 
 ## 📍 Roadmap
 
-| Stage | Scope                                                                                      | Status                                                                                                                  |
-| ----- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| 1     | Monorepo setup and repository hygiene                                                      | ✅ ([#2](https://github.com/ADSLustosa/sentinel-auth/pull/2), [#3](https://github.com/ADSLustosa/sentinel-auth/pull/3)) |
-| 2     | Docker Compose (PostgreSQL, Redis), NestJS skeleton, health check, validated configuration | Planned                                                                                                                 |
-| 3     | Database schema with Prisma                                                                | Planned                                                                                                                 |
-| 4     | Sign-up with Argon2id and breached password check (k-anonymity)                            | Planned                                                                                                                 |
-| 5     | Sign-in, Redis sessions, `__Host-` cookies, session listing and revocation                 | Planned                                                                                                                 |
-| 6     | Distributed rate limiting and credential stuffing defense                                  | Planned                                                                                                                 |
-| 7     | MFA: TOTP with recovery codes, then passkeys (WebAuthn)                                    | Planned                                                                                                                 |
-| 8     | Risk engine v1: rules, risk score and step-up authentication                               | Planned                                                                                                                 |
-| 9     | Risk engine v2: ML anomaly model (ONNX) with evaluation metrics                            | Planned                                                                                                                 |
-| 10    | LLM incident analyst with prompt injection defenses                                        | Planned                                                                                                                 |
-| 11    | React security console                                                                     | Planned                                                                                                                 |
-| 12    | End-to-end tests, observability, changelog and `v1.0.0` release                            | Planned                                                                                                                 |
+| Stage | Scope                                                                                       | Status                                                                                                                  |
+| ----- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 1     | Monorepo setup and repository hygiene                                                       | ✅ ([#2](https://github.com/ADSLustosa/sentinel-auth/pull/2), [#3](https://github.com/ADSLustosa/sentinel-auth/pull/3)) |
+| 2     | Docker Compose (PostgreSQL, Valkey), NestJS skeleton, health check, validated configuration | ✅ ([#8](https://github.com/ADSLustosa/sentinel-auth/pull/8))                                                           |
+| 3     | Database schema with Prisma                                                                 | Planned                                                                                                                 |
+| 4     | Sign-up with Argon2id and breached password check (k-anonymity)                             | Planned                                                                                                                 |
+| 5     | Sign-in, Valkey sessions, `__Host-` cookies, session listing and revocation                 | Planned                                                                                                                 |
+| 6     | Distributed rate limiting and credential stuffing defense                                   | Planned                                                                                                                 |
+| 7     | MFA: TOTP with recovery codes, then passkeys (WebAuthn)                                     | Planned                                                                                                                 |
+| 8     | Risk engine v1: rules, risk score and step-up authentication                                | Planned                                                                                                                 |
+| 9     | Risk engine v2: ML anomaly model (ONNX) with evaluation metrics                             | Planned                                                                                                                 |
+| 10    | LLM incident analyst with prompt injection defenses                                         | Planned                                                                                                                 |
+| 11    | React security console                                                                      | Planned                                                                                                                 |
+| 12    | End-to-end tests, observability, changelog and `v1.0.0` release                             | Planned                                                                                                                 |
 
 ---
 
 ## 🚀 Getting started
 
-**Requirements:** Node.js 26 (npm 11 or later) and [pre-commit](https://pre-commit.com/).
+**Requirements:** Node.js 26 (npm 11 or later), [pre-commit](https://pre-commit.com/) and Docker with Compose.
 
 ```bash
 git clone https://github.com/ADSLustosa/sentinel-auth.git
@@ -138,12 +142,28 @@ npm ci             # exact versions from package-lock.json
 pre-commit install # secret scanning and checks before every commit
 ```
 
-| Command             | What it does                                |
-| ------------------- | ------------------------------------------- |
-| `npm run typecheck` | Type-checks every workspace                 |
-| `npm run lint`      | Lint and formatting check (read-only)       |
-| `npm run lint:fix`  | Applies safe lint and formatting fixes      |
-| `npm run brand`     | Regenerates the README visuals in `assets/` |
+**Run the API locally:**
+
+```bash
+cp .env.example .env && chmod 600 .env   # local secrets, ignored by Git
+# replace the placeholder passwords with random ones
+sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
+sed -i "s/^VALKEY_PASSWORD=.*/VALKEY_PASSWORD=$(openssl rand -hex 24)/" .env
+docker compose up -d --wait              # PostgreSQL and Valkey, on 127.0.0.1 only
+npm run build --workspace apps/api
+npm start --workspace apps/api           # http://127.0.0.1:3000/health
+```
+
+Ports 5432 or 6379 already in use? Set `POSTGRES_PORT` and `VALKEY_PORT` in `.env`.
+
+| Command             | What it does                                                   |
+| ------------------- | -------------------------------------------------------------- |
+| `npm run typecheck` | Type-checks every workspace                                    |
+| `npm run lint`      | Lint and formatting check (read-only)                          |
+| `npm run lint:fix`  | Applies safe lint and formatting fixes                         |
+| `npm test`          | Runs the tests of every workspace                              |
+| `npm run smoke:api` | Boots the built API and checks `/health` and graceful shutdown |
+| `npm run brand`     | Regenerates the README visuals in `assets/`                    |
 
 ---
 
