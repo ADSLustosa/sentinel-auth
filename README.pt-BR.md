@@ -60,23 +60,27 @@ A maioria das invasões de conta não quebra senhas: ela **reaproveita senhas va
 
 ## 🧭 O que já existe
 
-**Etapa 1: a fundação do monorepo.** Ainda não há código da aplicação, e isso é proposital: a base vem primeiro, para que cada etapa seguinte já comece tipada, com lint, varredura de segredos e verificação no CI.
+**Etapa 2: infraestrutura local e esqueleto da API.** A API sobe, valida a configuração, responde a um health check com cabeçalhos de segurança e desliga de forma graciosa, ao lado de um PostgreSQL e um Valkey locais. Ainda não há lógica de autenticação, e isso é proposital: ela chega a partir da Etapa 4, sobre uma base que já é tipada, testada e verificada no CI.
 
-| Área                | O que está pronto                                                                                                                       |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Monorepo            | npm workspaces (`apps/*`, `packages/*`) com um único lockfile                                                                           |
-| TypeScript          | Configuração base estrita compartilhada por todos os workspaces; TypeScript 7 (compilador nativo)                                       |
-| `packages/shared`   | Pacote isomórfico: o compilador **rejeita** qualquer API exclusiva do Node.js ou do navegador                                           |
-| Qualidade de código | Biome como linter e formatador                                                                                                          |
-| Proteções locais    | Ganchos do pre-commit: varredura de segredos com gitleaks, detecção de chave privada, validação de JSON/YAML, Biome                     |
-| CI                  | GitHub Actions: `Typecheck and lint` e `Secret scan` (histórico completo)                                                               |
-| Identidade visual   | `tools/brand`: banner e diagrama animados gerados a partir de tokens de design, em inglês e português, com suporte a movimento reduzido |
+| Área                 | O que está pronto                                                                                                                                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Monorepo             | npm workspaces (`apps/*`, `packages/*`, `tools/*`) com um único lockfile                                                                                                                                     |
+| TypeScript           | Configuração base estrita compartilhada por todos os workspaces; TypeScript 7 (compilador nativo)                                                                                                            |
+| `apps/api`           | NestJS 12 sobre Fastify (ESM nativo): `GET /health`, configuração validada com Zod na inicialização (falha rápido e nunca exibe os valores), cabeçalhos de segurança em toda resposta, desligamento gracioso |
+| `packages/shared`    | Pacote isomórfico: o compilador **rejeita** qualquer API exclusiva do Node.js ou do navegador                                                                                                                |
+| Infraestrutura local | Docker Compose com PostgreSQL 18 e Valkey 9: imagens fixadas pelo digest, portas só em `127.0.0.1`, health checks, senha do Valkey fora da lista de processos                                                |
+| Qualidade de código  | Biome como linter e formatador                                                                                                                                                                               |
+| Testes               | Vitest, com os testes escritos antes do código, e um smoke test que sobe o build compilado                                                                                                                   |
+| Proteções locais     | Ganchos do pre-commit: varredura de segredos com gitleaks, detecção de chave privada, validação de JSON/YAML, Biome                                                                                          |
+| CI                   | GitHub Actions: `Typecheck and lint`, `Secret scan` (histórico completo) e `Tests` (testes, build, smoke test e verificação dos visuais gerados)                                                             |
+| Identidade visual    | `tools/brand`: banner e diagrama animados gerados a partir de tokens de design, em inglês e português, com suporte a movimento reduzido                                                                      |
 
 ### 🔐 Proteção da cadeia de suprimentos
 
 | Decisão                                          | Por quê                                                                                          |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
 | Actions fixadas pelo SHA do commit               | Uma tag pode ser movida para código malicioso; um commit, não                                    |
+| Imagens de contêiner fixadas por tag e digest    | Uma tag pode ser republicada com outro conteúdo; um digest identifica uma única imagem exata     |
 | `permissions: {}` e tokens só de leitura por job | Uma action comprometida recebe um token que não consegue escrever no repositório                 |
 | `ignore-scripts=true`                            | Dependências não executam scripts de instalação, porta de entrada comum de malware               |
 | `save-exact=true` e `npm ci`                     | O código que roda é exatamente o que está no `package-lock.json`                                 |
@@ -89,13 +93,13 @@ A maioria das invasões de conta não quebra senhas: ela **reaproveita senhas va
 ## 🧱 Arquitetura planejada
 
 > [!IMPORTANT]
-> **Planejado.** Nada nesta seção existe ainda. É o alvo que o roadmap vai construir.
+> **Planejado.** Por enquanto, só o esqueleto da API e os bancos locais existem. Todo o resto desta seção é o alvo que o roadmap vai construir.
 
 ```mermaid
 flowchart LR
   web["apps/web<br/>Console de segurança em React"] --> api["apps/api<br/>NestJS"]
   api --> pg[("PostgreSQL<br/>usuários, credenciais,<br/>eventos de login")]
-  api --> redis[("Redis<br/>sessões, limites de taxa")]
+  api --> redis[("Valkey<br/>sessões, limites de taxa")]
   api --> risk["Motor de risco<br/>regras + modelo de anomalia"]
   risk -. "incidentes, fora do caminho do login" .-> llm["Analista de incidentes com LLM"]
 ```
@@ -112,26 +116,26 @@ A detecção de ameaças funciona em três camadas:
 
 ## 📍 Roadmap
 
-| Etapa | Escopo                                                                                       | Status                                                                                                                  |
-| ----- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| 1     | Setup do monorepo e higiene do repositório                                                   | ✅ ([#2](https://github.com/ADSLustosa/sentinel-auth/pull/2), [#3](https://github.com/ADSLustosa/sentinel-auth/pull/3)) |
-| 2     | Docker Compose (PostgreSQL, Redis), esqueleto do NestJS, health check, configuração validada | Planejado                                                                                                               |
-| 3     | Schema do banco com Prisma                                                                   | Planejado                                                                                                               |
-| 4     | Cadastro com Argon2id e verificação de senha vazada (_k-anonymity_)                          | Planejado                                                                                                               |
-| 5     | Login, sessões no Redis, cookies `__Host-`, listagem e revogação de sessões                  | Planejado                                                                                                               |
-| 6     | Rate limit distribuído e defesa contra _credential stuffing_                                 | Planejado                                                                                                               |
-| 7     | MFA: TOTP com códigos de recuperação, depois passkeys (WebAuthn)                             | Planejado                                                                                                               |
-| 8     | Motor de risco v1: regras, nota de risco e autenticação _step-up_                            | Planejado                                                                                                               |
-| 9     | Motor de risco v2: modelo de anomalia (ONNX) com métricas de avaliação                       | Planejado                                                                                                               |
-| 10    | Analista de incidentes com LLM e defesas contra injeção de prompt                            | Planejado                                                                                                               |
-| 11    | Console de segurança em React                                                                | Planejado                                                                                                               |
-| 12    | Testes ponta a ponta, observabilidade, changelog e release `v1.0.0`                          | Planejado                                                                                                               |
+| Etapa | Escopo                                                                                        | Status                                                                                                                  |
+| ----- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 1     | Setup do monorepo e higiene do repositório                                                    | ✅ ([#2](https://github.com/ADSLustosa/sentinel-auth/pull/2), [#3](https://github.com/ADSLustosa/sentinel-auth/pull/3)) |
+| 2     | Docker Compose (PostgreSQL, Valkey), esqueleto do NestJS, health check, configuração validada | ✅ ([#8](https://github.com/ADSLustosa/sentinel-auth/pull/8))                                                           |
+| 3     | Schema do banco com Prisma                                                                    | Planejado                                                                                                               |
+| 4     | Cadastro com Argon2id e verificação de senha vazada (_k-anonymity_)                           | Planejado                                                                                                               |
+| 5     | Login, sessões no Valkey, cookies `__Host-`, listagem e revogação de sessões                  | Planejado                                                                                                               |
+| 6     | Rate limit distribuído e defesa contra _credential stuffing_                                  | Planejado                                                                                                               |
+| 7     | MFA: TOTP com códigos de recuperação, depois passkeys (WebAuthn)                              | Planejado                                                                                                               |
+| 8     | Motor de risco v1: regras, nota de risco e autenticação _step-up_                             | Planejado                                                                                                               |
+| 9     | Motor de risco v2: modelo de anomalia (ONNX) com métricas de avaliação                        | Planejado                                                                                                               |
+| 10    | Analista de incidentes com LLM e defesas contra injeção de prompt                             | Planejado                                                                                                               |
+| 11    | Console de segurança em React                                                                 | Planejado                                                                                                               |
+| 12    | Testes ponta a ponta, observabilidade, changelog e release `v1.0.0`                           | Planejado                                                                                                               |
 
 ---
 
 ## 🚀 Como começar
 
-**Requisitos:** Node.js 26 (npm 11 ou mais recente) e [pre-commit](https://pre-commit.com/).
+**Requisitos:** Node.js 26 (npm 11 ou mais recente), [pre-commit](https://pre-commit.com/) e Docker com Compose.
 
 ```bash
 git clone https://github.com/ADSLustosa/sentinel-auth.git
@@ -141,12 +145,28 @@ npm ci             # versões exatas do package-lock.json
 pre-commit install # varredura de segredos e verificações antes de cada commit
 ```
 
-| Comando             | O que faz                                        |
-| ------------------- | ------------------------------------------------ |
-| `npm run typecheck` | Verifica os tipos de todos os workspaces         |
-| `npm run lint`      | Verifica lint e formatação (somente leitura)     |
-| `npm run lint:fix`  | Aplica as correções seguras de lint e formatação |
-| `npm run brand`     | Regenera os visuais do README em `assets/`       |
+**Rodar a API localmente:**
+
+```bash
+cp .env.example .env && chmod 600 .env   # segredos locais, ignorados pelo Git
+# troca as senhas de exemplo por senhas aleatórias
+sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
+sed -i "s/^VALKEY_PASSWORD=.*/VALKEY_PASSWORD=$(openssl rand -hex 24)/" .env
+docker compose up -d --wait              # PostgreSQL e Valkey, só em 127.0.0.1
+npm run build --workspace apps/api
+npm start --workspace apps/api           # http://127.0.0.1:3000/health
+```
+
+As portas 5432 ou 6379 já estão em uso? Defina `POSTGRES_PORT` e `VALKEY_PORT` no `.env`.
+
+| Comando             | O que faz                                                            |
+| ------------------- | -------------------------------------------------------------------- |
+| `npm run typecheck` | Verifica os tipos de todos os workspaces                             |
+| `npm run lint`      | Verifica lint e formatação (somente leitura)                         |
+| `npm run lint:fix`  | Aplica as correções seguras de lint e formatação                     |
+| `npm test`          | Roda os testes de todos os workspaces                                |
+| `npm run smoke:api` | Sobe a API compilada e confere o `/health` e o desligamento gracioso |
+| `npm run brand`     | Regenera os visuais do README em `assets/`                           |
 
 ---
 
