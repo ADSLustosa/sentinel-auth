@@ -15,3 +15,6 @@ coverage/
 # Arquivos de sistema operacional
 .DS_Store
 Thumbs.db
+
+# Prisma Client, gerado a partir do schema
+apps/api/src/generated/
