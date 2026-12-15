@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc",
-    "test": "vitest run",
-    "start": "node dist/main.js"
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "typecheck": "prisma generate && tsc",
+    "test": "prisma generate && vitest run",
+    "start": "node dist/main.js",
+    "generate": "prisma generate"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
