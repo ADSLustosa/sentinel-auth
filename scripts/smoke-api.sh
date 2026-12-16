@@ -10,7 +10,8 @@ if [[ ! -f "$entry" ]]; then
   exit 1
 fi
 
-HOST=127.0.0.1 PORT="$port" NODE_ENV=production node "$entry" &
+# A URL aponta para a porta 1, onde não há banco: a API sobe sem conectar.
+DATABASE_URL="postgresql://smoke:smoke@127.0.0.1:1/smoke" HOST=127.0.0.1 PORT="$port" NODE_ENV=production node "$entry" &
 pid=$!
 trap 'kill -KILL "$pid" 2>/dev/null || true' EXIT
 
