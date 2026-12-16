@@ -15,7 +15,7 @@
 
 [In plain language](#-in-plain-language) ·
 [What exists today](#-what-exists-today) ·
-[Planned architecture](#-planned-architecture) ·
+[Architecture](#-architecture) ·
 [Roadmap](#-roadmap) ·
 [Getting started](#-getting-started)
 
@@ -90,19 +90,12 @@ Most account takeovers do not break passwords: they **reuse passwords leaked fro
 
 ---
 
-## 🧱 Planned architecture
+## 🧱 Architecture
 
 > [!IMPORTANT]
-> **Planned.** The API, its database schema and the local databases exist so far. Everything else in this section is the target that the roadmap builds toward.
+> **Partly planned.** The diagram marks what is built so far: the API, its database schema and the local databases. Every other part shows the roadmap stage that delivers it.
 
-```mermaid
-flowchart LR
-  web["apps/web<br/>React security console"] --> api["apps/api<br/>NestJS"]
-  api --> pg[("PostgreSQL<br/>users, credentials,<br/>login events")]
-  api --> redis[("Valkey<br/>sessions, rate limits")]
-  api --> risk["Risk engine<br/>rules + ML anomaly model"]
-  risk -. "incidents, off the login path" .-> llm["LLM incident analyst"]
-```
+![Architecture of sentinel-auth: a React admin console calls the NestJS API, which stores accounts and login events in PostgreSQL, sessions and rate limits in Valkey, and asks a risk engine (rules plus an ML model) for a score. An LLM analyst summarizes incidents off the login path. The API and PostgreSQL are built; each other part shows the roadmap stage that delivers it.](assets/architecture.svg)
 
 Threat detection works in three layers:
 
