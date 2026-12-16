@@ -23,3 +23,9 @@ export function loadConfig(
 
   return result.data;
 }
+
+/**
+ * Token de injeção da configuração validada. AppConfig é um tipo, e tipos
+ * somem na compilação; o Nest precisa de um valor concreto para achar o provider.
+ */
+export const APP_CONFIG = Symbol("APP_CONFIG");
