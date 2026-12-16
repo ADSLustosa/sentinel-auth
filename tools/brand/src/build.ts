@@ -61,6 +61,27 @@ interface Copy {
   engine: { step: string; title: string; score: string };
   outcomes: Record<Decision, string>;
   analyst: { label: string; text: string; async: string };
+  arch: ArchCopy;
+}
+
+type NodeId = "web" | "api" | "postgres" | "valkey" | "risk" | "analyst";
+
+interface ArchNode {
+  tech: string;
+  title: string;
+  detail: string[];
+}
+
+interface ArchCopy {
+  eyebrow: string;
+  title: string;
+  desc: string;
+  legend: { live: string; planned: string };
+  live: string;
+  stage: string;
+  stages: string;
+  nodes: Record<NodeId, ArchNode>;
+  edges: { http: string; score: string; incidents: string };
 }
 
 // ---------------------------------------------------------------------------
@@ -138,6 +159,52 @@ const copy: Record<"en" | "pt-BR", Copy> = {
       text: "Incident summary",
       async: "async · off the login path",
     },
+    arch: {
+      eyebrow: "ARCHITECTURE",
+      title: "Where each request goes",
+      desc: "Architecture of sentinel-auth. A React admin console calls a NestJS API, which keeps accounts and login events in PostgreSQL, sessions and rate limits in Valkey, and asks a risk engine for a score. An LLM analyst summarizes incidents asynchronously. Built parts are marked live; the others show the roadmap stage that delivers them.",
+      legend: { live: "built", planned: "planned · roadmap stage" },
+      live: "LIVE",
+      stage: "STAGE",
+      stages: "STAGES",
+      nodes: {
+        web: {
+          tech: "apps/web",
+          title: "Admin console",
+          detail: ["React + Vite", "sessions, incidents"],
+        },
+        api: {
+          tech: "apps/api",
+          title: "NestJS API",
+          detail: [
+            "Fastify · Zod config",
+            "/health · /health/ready",
+            "Prisma 7 client",
+          ],
+        },
+        postgres: {
+          tech: "POSTGRESQL 18",
+          title: "Accounts and events",
+          detail: ["UUIDv7 keys · CHECK rules"],
+        },
+        valkey: {
+          tech: "VALKEY 9",
+          title: "Sessions, rate limits",
+          detail: ["opaque, revocable sessions"],
+        },
+        risk: {
+          tech: "RISK ENGINE",
+          title: "Rules + ML model",
+          detail: ["Isolation Forest (ONNX)", "score 0–1 per sign-in"],
+        },
+        analyst: {
+          tech: "LLM ANALYST",
+          title: "Incident summaries",
+          detail: ["async · off the login path"],
+        },
+      },
+      edges: { http: "HTTPS", score: "risk score", incidents: "incidents" },
+    },
   },
   "pt-BR": {
     eyebrow: "PROJETO 01 · AUTENTICAÇÃO ADAPTATIVA",
@@ -204,6 +271,52 @@ const copy: Record<"en" | "pt-BR", Copy> = {
       label: "ANALISTA LLM",
       text: "Resumo do incidente",
       async: "assíncrono · fora do login",
+    },
+    arch: {
+      eyebrow: "ARQUITETURA",
+      title: "Por onde passa cada requisição",
+      desc: "Arquitetura do sentinel-auth. Um painel do admin em React chama uma API NestJS, que guarda contas e eventos de login no PostgreSQL, sessões e limites de taxa no Valkey, e pede uma nota a um motor de risco. Um analista com LLM resume os incidentes de forma assíncrona. As partes prontas aparecem como prontas; as outras mostram a etapa do roadmap que as entrega.",
+      legend: { live: "pronto", planned: "planejado · etapa do roadmap" },
+      live: "PRONTO",
+      stage: "ETAPA",
+      stages: "ETAPAS",
+      nodes: {
+        web: {
+          tech: "apps/web",
+          title: "Painel do admin",
+          detail: ["React + Vite", "sessões, incidentes"],
+        },
+        api: {
+          tech: "apps/api",
+          title: "API NestJS",
+          detail: [
+            "Fastify · config Zod",
+            "/health · /health/ready",
+            "cliente Prisma 7",
+          ],
+        },
+        postgres: {
+          tech: "POSTGRESQL 18",
+          title: "Contas e eventos",
+          detail: ["chaves UUIDv7 · regras CHECK"],
+        },
+        valkey: {
+          tech: "VALKEY 9",
+          title: "Sessões, rate limit",
+          detail: ["sessões opacas e revogáveis"],
+        },
+        risk: {
+          tech: "MOTOR DE RISCO",
+          title: "Regras + modelo ML",
+          detail: ["Isolation Forest (ONNX)", "nota 0–1 por login"],
+        },
+        analyst: {
+          tech: "ANALISTA LLM",
+          title: "Resumo de incidentes",
+          detail: ["assíncrono · fora do login"],
+        },
+      },
+      edges: { http: "HTTPS", score: "nota de risco", incidents: "incidentes" },
     },
   },
 };
@@ -641,6 +754,174 @@ function flow(c: Copy): string {
 }
 
 // ---------------------------------------------------------------------------
+// Arquitetura (1120 x 580): componentes e o estado de cada um no roadmap
+// ---------------------------------------------------------------------------
+
+// Última etapa do roadmap já mesclada. Atualizar a cada etapa concluída:
+// o diagrama marca como pronto tudo o que termina até ela.
+const builtThroughStage = 3;
+
+// Etapas do roadmap que entregam cada componente (primeira e última).
+const deliveredIn: Record<NodeId, [number, number]> = {
+  web: [11, 11],
+  api: [2, 3],
+  postgres: [3, 3],
+  valkey: [5, 5],
+  risk: [8, 9],
+  analyst: [10, 10],
+};
+
+const isLive = (id: NodeId): boolean => deliveredIn[id][1] <= builtThroughStage;
+
+function architecture(c: Copy): string {
+  const w = 1120;
+  const h = 580;
+  const a = c.arch;
+
+  const status = (id: NodeId): { label: string; color: string } => {
+    if (isLive(id)) {
+      return { label: a.live, color: tokens.allow };
+    }
+    const [first, last] = deliveredIn[id];
+    const label =
+      first === last ? `${a.stage} ${first}` : `${a.stages} ${first}–${last}`;
+    return { label, color: tokens.muted };
+  };
+
+  const node = (
+    id: NodeId,
+    x: number,
+    y: number,
+    nw: number,
+    nh: number,
+  ): string => {
+    const n = a.nodes[id];
+    const live = isLive(id);
+    const s = status(id);
+    const frame = live
+      ? `fill="${tokens.surface}" stroke="#FFFFFF" stroke-opacity="0.12"`
+      : `fill="${tokens.surface}" fill-opacity="0.55" stroke="#FFFFFF" stroke-opacity="0.2" stroke-dasharray="6 6"`;
+    const techColor = live ? tokens.cyan : tokens.muted;
+    const caps = n.tech === n.tech.toUpperCase();
+    const lines = n.detail
+      .map(
+        (t, i) =>
+          `<text x="${x + 22}" y="${y + 112 + i * 26}" class="mono" font-size="14" fill="${tokens.muted}">${esc(t)}</text>`,
+      )
+      .join("\n    ");
+    return `
+    <g class="${live ? "live-node" : "planned-node"}">
+      <rect x="${x}" y="${y}" width="${nw}" height="${nh}" rx="18" ${frame}/>
+      <text x="${x + 22}" y="${y + 34}" class="mono" font-size="13" fill="${techColor}"${caps ? ' letter-spacing="1.6"' : ""}>${esc(n.tech)}</text>
+      ${pill(x + nw - 14, y + 14, s.label, s.color)}
+      <text x="${x + 22}" y="${y + 66}" class="semi" font-size="21" fill="${tokens.text}"${live ? "" : ' fill-opacity="0.82"'}>${esc(n.title)}</text>
+      <path d="M${x + 22} ${y + 84} H${x + nw - 22}" stroke="#FFFFFF" stroke-opacity="0.08"/>
+      ${lines}
+    </g>`;
+  };
+
+  // Posições: console à esquerda, API no centro, dados à direita,
+  // motor de risco abaixo da API e analista abaixo dos dados.
+  const web = { x: 32, y: 178, w: 236, h: 160 };
+  const api = { x: 328, y: 160, w: 300, h: 192 };
+  const pg = { x: 760, y: 130, w: 328, h: 122 };
+  const vk = { x: 760, y: 268, w: 328, h: 122 };
+  const risk = { x: 328, y: 394, w: 300, h: 160 };
+  const llm = { x: 760, y: 412, w: 328, h: 122 };
+
+  const edge = (
+    d: string,
+    live: boolean,
+    color: string = tokens.muted,
+  ): string =>
+    live
+      ? `
+    <path d="${d}" fill="none" stroke="${tokens.line}" stroke-width="2"/>
+    <path class="flowline" d="${d}" fill="none" stroke="url(#accentH)" stroke-width="2" stroke-dasharray="6 10"/>`
+      : `
+    <path d="${d}" fill="none" stroke="${color}" stroke-opacity="0.55" stroke-width="2" stroke-dasharray="4 6"/>`;
+
+  const label = (
+    x: number,
+    y: number,
+    text: string,
+    anchor = "middle",
+  ): string =>
+    `<text x="${x}" y="${y}" text-anchor="${anchor}" class="mono" font-size="13" fill="${tokens.faint}">${esc(text)}</text>`;
+
+  const apiR = api.x + api.w;
+  const apiMid = api.y + api.h / 2;
+  const webMid = web.y + web.h / 2;
+  const pgMid = pg.y + pg.h / 2;
+  const vkMid = vk.y + vk.h / 2;
+  const riskMid = risk.y + risk.h / 2;
+  const cx = api.x + api.w / 2;
+  const edges = [
+    edge(`M${web.x + web.w} ${webMid} H${api.x}`, isLive("web")),
+    label((web.x + web.w + api.x) / 2, webMid - 10, a.edges.http),
+    edge(
+      `M${apiR} ${apiMid - 30} C${apiR + 70} ${apiMid - 30} ${pg.x - 70} ${pgMid} ${pg.x} ${pgMid}`,
+      isLive("postgres"),
+    ),
+    edge(
+      `M${apiR} ${apiMid + 30} C${apiR + 70} ${apiMid + 30} ${vk.x - 70} ${vkMid} ${vk.x} ${vkMid}`,
+      isLive("valkey"),
+    ),
+    edge(`M${cx} ${api.y + api.h} V${risk.y}`, isLive("risk")),
+    label(cx + 12, (api.y + api.h + risk.y) / 2 + 5, a.edges.score, "start"),
+    edge(
+      `M${risk.x + risk.w} ${riskMid} H${llm.x}`,
+      isLive("analyst"),
+      tokens.violet,
+    ),
+    label((risk.x + risk.w + llm.x) / 2, riskMid - 10, a.edges.incidents),
+  ].join("");
+
+  // Legenda no canto superior direito
+  const legendSize = 13;
+  const right = w - 32;
+  const plannedW = monoWidth(a.legend.planned, legendSize);
+  const liveW = monoWidth(a.legend.live, legendSize);
+  const plannedX = right - plannedW;
+  const liveX = plannedX - 46 - liveW;
+  const legend = `
+    <circle class="pulse-dot" cx="${liveX - 14}" cy="81" r="5" fill="${tokens.allow}"/>
+    <text x="${liveX}" y="86" class="mono" font-size="${legendSize}" fill="${tokens.muted}">${esc(a.legend.live)}</text>
+    <rect x="${plannedX - 22}" y="75" width="13" height="13" rx="4" fill="none" stroke="${tokens.muted}" stroke-dasharray="3 3"/>
+    <text x="${plannedX}" y="86" class="mono" font-size="${legendSize}" fill="${tokens.muted}">${esc(a.legend.planned)}</text>`;
+
+  const css = `${baseCss}
+  .flowline{animation:dash 1.2s linear infinite}
+  @keyframes dash{to{stroke-dashoffset:-32}}
+  .pulse-dot{animation:blink 1.6s ease-in-out infinite}
+  @keyframes blink{50%{opacity:.3}}`;
+
+  return tidy(`${svgOpen(w, h, a.title, a.desc)}
+  <style>${css}</style>
+  <defs>${defs}
+    <clipPath id="frame"><rect width="${w}" height="${h}" rx="24"/></clipPath>
+  </defs>
+  ${backdrop(
+    w,
+    h,
+    `
+    <circle cx="480" cy="260" r="380" fill="url(#glowCyan)"/>
+    <circle cx="960" cy="500" r="340" fill="url(#glowViolet)"/>`,
+  )}
+  <text x="32" y="58" class="mono" font-size="14" fill="${tokens.cyan}" letter-spacing="2">${esc(a.eyebrow)}</text>
+  <text x="32" y="94" class="display" font-size="31" fill="${tokens.text}" letter-spacing="-0.5">${esc(a.title)}</text>
+  ${legend}
+  ${edges}
+  ${node("web", web.x, web.y, web.w, web.h)}
+  ${node("api", api.x, api.y, api.w, api.h)}
+  ${node("postgres", pg.x, pg.y, pg.w, pg.h)}
+  ${node("valkey", vk.x, vk.y, vk.w, vk.h)}
+  ${node("risk", risk.x, risk.y, risk.w, risk.h)}
+  ${node("analyst", llm.x, llm.y, llm.w, llm.h)}
+</svg>`);
+}
+
+// ---------------------------------------------------------------------------
 // Saída: um banner e um diagrama por idioma
 // ---------------------------------------------------------------------------
 mkdirSync(outDir, { recursive: true });
@@ -648,5 +929,8 @@ for (const [locale, c] of Object.entries(copy)) {
   const suffix = locale === "en" ? "" : `.${locale}`;
   writeFileSync(join(outDir, `banner${suffix}.svg`), banner(c));
   writeFileSync(join(outDir, `how-it-works${suffix}.svg`), flow(c));
-  console.log(`assets/banner${suffix}.svg e assets/how-it-works${suffix}.svg`);
+  writeFileSync(join(outDir, `architecture${suffix}.svg`), architecture(c));
+  console.log(
+    `assets/banner${suffix}.svg, assets/how-it-works${suffix}.svg e assets/architecture${suffix}.svg`,
+  );
 }
