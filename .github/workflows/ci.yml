@@ -39,6 +39,9 @@ jobs:
       - name: Lint and check formatting
         run: npx --no-install biome ci
 
+      - name: Audit production dependencies
+        run: npm audit --omit=dev
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-24.04
