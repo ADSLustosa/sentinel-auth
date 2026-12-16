@@ -1,14 +1,12 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../src/app.ts";
+import { startTestApp } from "./support/test-app.ts";
 
 describe("security headers", () => {
   let app: NestFastifyApplication;
 
   beforeAll(async () => {
-    app = await createApp({ logger: false });
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await startTestApp();
   });
 
   afterAll(async () => {

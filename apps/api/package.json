@@ -4,19 +4,26 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc",
-    "test": "vitest run",
-    "start": "node dist/main.js"
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "typecheck": "prisma generate && tsc",
+    "test": "prisma generate && vitest run",
+    "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy"
   },
   "devDependencies": {
+    "@testcontainers/postgresql": "12.2.2",
     "@types/node": "26.6.11",
+    "prisma": "7.10.1",
+    "testcontainers": "12.2.2",
     "vitest": "5.1.2"
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",
     "@nestjs/platform-fastify": "12.6.3",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "zod": "4.6.7"

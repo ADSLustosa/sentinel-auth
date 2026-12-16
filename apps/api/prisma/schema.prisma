@@ -1,0 +1,58 @@
+// Schema do sentinel-auth. No banco, tabelas e colunas usam snake_case
+// (@@map e @map); no TypeScript, os nomes ficam em camelCase.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id                 String              @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// E-mail normalizado em minúsculas; a migração garante isso com um CHECK.
+  email              String              @unique @db.VarChar(254)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  passwordCredential PasswordCredential?
+  loginEvents        LoginEvent[]
+
+  @@map("users")
+}
+
+model PasswordCredential {
+  userId    String   @id @map("user_id") @db.Uuid
+  /// Hash Argon2id no formato PHC ($argon2id$v=19$...); a senha nunca é guardada.
+  hash      String   @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_credentials")
+}
+
+enum LoginOutcome {
+  SUCCEEDED
+  FAILED
+
+  @@map("login_outcome")
+}
+
+model LoginEvent {
+  id        String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// Nulo quando o e-mail tentado não pertence a nenhum usuário.
+  userId    String?      @map("user_id") @db.Uuid
+  ipAddress String       @map("ip_address") @db.Inet
+  userAgent String?      @map("user_agent") @db.VarChar(512)
+  outcome   LoginOutcome
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([ipAddress, createdAt])
+  @@map("login_events")
+}

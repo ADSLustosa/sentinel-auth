@@ -60,40 +60,42 @@ A maioria das invasões de conta não quebra senhas: ela **reaproveita senhas va
 
 ## 🧭 O que já existe
 
-**Etapa 2: infraestrutura local e esqueleto da API.** A API sobe, valida a configuração, responde a um health check com cabeçalhos de segurança e desliga de forma graciosa, ao lado de um PostgreSQL e um Valkey locais. Ainda não há lógica de autenticação, e isso é proposital: ela chega a partir da Etapa 4, sobre uma base que já é tipada, testada e verificada no CI.
+**Etapa 3: schema do banco com Prisma.** A API agora tem um schema PostgreSQL versionado para usuários, credenciais de senha e eventos de login, injeta o seu primeiro provider e informa se consegue atender. Cadastro e login começam na Etapa 4.
 
-| Área                 | O que está pronto                                                                                                                                                                                            |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Monorepo             | npm workspaces (`apps/*`, `packages/*`, `tools/*`) com um único lockfile                                                                                                                                     |
-| TypeScript           | Configuração base estrita compartilhada por todos os workspaces; TypeScript 7 (compilador nativo)                                                                                                            |
-| `apps/api`           | NestJS 12 sobre Fastify (ESM nativo): `GET /health`, configuração validada com Zod na inicialização (falha rápido e nunca exibe os valores), cabeçalhos de segurança em toda resposta, desligamento gracioso |
-| `packages/shared`    | Pacote isomórfico: o compilador **rejeita** qualquer API exclusiva do Node.js ou do navegador                                                                                                                |
-| Infraestrutura local | Docker Compose com PostgreSQL 18 e Valkey 9: imagens fixadas pelo digest, portas só em `127.0.0.1`, health checks, senha do Valkey fora da lista de processos                                                |
-| Qualidade de código  | Biome como linter e formatador                                                                                                                                                                               |
-| Testes               | Vitest, com os testes escritos antes do código, e um smoke test que sobe o build compilado                                                                                                                   |
-| Proteções locais     | Ganchos do pre-commit: varredura de segredos com gitleaks, detecção de chave privada, validação de JSON/YAML, Biome                                                                                          |
-| CI                   | GitHub Actions: `Typecheck and lint`, `Secret scan` (histórico completo) e `Tests` (testes, build, smoke test e verificação dos visuais gerados)                                                             |
-| Identidade visual    | `tools/brand`: banner e diagrama animados gerados a partir de tokens de design, em inglês e português, com suporte a movimento reduzido                                                                      |
+| Área                 | O que está pronto                                                                                                                                                                                                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Monorepo             | npm workspaces (`apps/*`, `packages/*`, `tools/*`) com um único lockfile                                                                                                                                                                                                                                            |
+| TypeScript           | Configuração base estrita compartilhada por todos os workspaces; TypeScript 7 (compilador nativo)                                                                                                                                                                                                                   |
+| `apps/api`           | NestJS 12 sobre Fastify (ESM nativo): `GET /health` (liveness) e `GET /health/ready` (readiness: 503 quando o banco não responde, sem vazar detalhes), configuração validada com Zod na inicialização (`DATABASE_URL` obrigatória e nunca exibida), cabeçalhos de segurança em toda resposta, desligamento gracioso |
+| `packages/shared`    | Pacote isomórfico: o compilador **rejeita** qualquer API exclusiva do Node.js ou do navegador                                                                                                                                                                                                                       |
+| Infraestrutura local | Docker Compose com PostgreSQL 18 e Valkey 9: imagens fixadas pelo digest, portas só em `127.0.0.1`, health checks, senha do Valkey fora da lista de processos                                                                                                                                                       |
+| Banco de dados       | Prisma ORM 7 (sem o query engine em Rust) com `users`, `password_credentials` e `login_events`; chaves UUIDv7 geradas pelo PostgreSQL 18; constraints `CHECK` que recusam e-mails não normalizados e qualquer valor que não seja um hash Argon2id; migrações SQL versionadas e revisadas                            |
+| Qualidade de código  | Biome como linter e formatador                                                                                                                                                                                                                                                                                      |
+| Testes               | Vitest, com os testes escritos antes do código; testes de integração num PostgreSQL 18 descartável, criado pelo Testcontainers e migrado como em produção; e um smoke test que sobe o build compilado                                                                                                               |
+| Proteções locais     | Ganchos do pre-commit: varredura de segredos com gitleaks, detecção de chave privada, validação de JSON/YAML, Biome                                                                                                                                                                                                 |
+| CI                   | GitHub Actions: `Typecheck and lint`, `Secret scan` (histórico completo) e `Tests` (testes, build, smoke test e verificação dos visuais gerados)                                                                                                                                                                    |
+| Identidade visual    | `tools/brand`: banner e diagrama animados gerados a partir de tokens de design, em inglês e português, com suporte a movimento reduzido                                                                                                                                                                             |
 
 ### 🔐 Proteção da cadeia de suprimentos
 
-| Decisão                                          | Por quê                                                                                          |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| Actions fixadas pelo SHA do commit               | Uma tag pode ser movida para código malicioso; um commit, não                                    |
-| Imagens de contêiner fixadas por tag e digest    | Uma tag pode ser republicada com outro conteúdo; um digest identifica uma única imagem exata     |
-| `permissions: {}` e tokens só de leitura por job | Uma action comprometida recebe um token que não consegue escrever no repositório                 |
-| `ignore-scripts=true`                            | Dependências não executam scripts de instalação, porta de entrada comum de malware               |
-| `save-exact=true` e `npm ci`                     | O código que roda é exatamente o que está no `package-lock.json`                                 |
-| Dependabot com _cooldown_ de 7 dias              | Versões novas esperam uma semana, a janela em que pacotes comprometidos costumam ser descobertos |
-| Sem cache de dependências no CI                  | Elimina um caminho de _cache poisoning_ entre pull requests e a `main`                           |
-| Commits assinados e `main` protegida             | Toda mudança chega por pull request revisado, com autoria verificada                             |
+| Decisão                                                         | Por quê                                                                                          |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Actions fixadas pelo SHA do commit                              | Uma tag pode ser movida para código malicioso; um commit, não                                    |
+| Imagens de contêiner fixadas por tag e digest                   | Uma tag pode ser republicada com outro conteúdo; um digest identifica uma única imagem exata     |
+| `overrides` escopados para dependências transitivas vulneráveis | A correção atinge só o pacote que precisa dela; `npm audit --omit=dev` aponta 0 vulnerabilidades |
+| `permissions: {}` e tokens só de leitura por job                | Uma action comprometida recebe um token que não consegue escrever no repositório                 |
+| `ignore-scripts=true`                                           | Dependências não executam scripts de instalação, porta de entrada comum de malware               |
+| `save-exact=true` e `npm ci`                                    | O código que roda é exatamente o que está no `package-lock.json`                                 |
+| Dependabot com _cooldown_ de 7 dias                             | Versões novas esperam uma semana, a janela em que pacotes comprometidos costumam ser descobertos |
+| Sem cache de dependências no CI                                 | Elimina um caminho de _cache poisoning_ entre pull requests e a `main`                           |
+| Commits assinados e `main` protegida                            | Toda mudança chega por pull request revisado, com autoria verificada                             |
 
 ---
 
 ## 🧱 Arquitetura planejada
 
 > [!IMPORTANT]
-> **Planejado.** Por enquanto, só o esqueleto da API e os bancos locais existem. Todo o resto desta seção é o alvo que o roadmap vai construir.
+> **Planejado.** Por enquanto, existem a API, o schema do banco e os bancos locais. Todo o resto desta seção é o alvo que o roadmap vai construir.
 
 ```mermaid
 flowchart LR
@@ -120,7 +122,7 @@ A detecção de ameaças funciona em três camadas:
 | ----- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | 1     | Setup do monorepo e higiene do repositório                                                    | ✅ ([#2](https://github.com/ADSLustosa/sentinel-auth/pull/2), [#3](https://github.com/ADSLustosa/sentinel-auth/pull/3)) |
 | 2     | Docker Compose (PostgreSQL, Valkey), esqueleto do NestJS, health check, configuração validada | ✅ ([#8](https://github.com/ADSLustosa/sentinel-auth/pull/8))                                                           |
-| 3     | Schema do banco com Prisma                                                                    | Planejado                                                                                                               |
+| 3     | Schema do banco com Prisma                                                                    | ✅ ([#12](https://github.com/ADSLustosa/sentinel-auth/pull/12))                                                         |
 | 4     | Cadastro com Argon2id e verificação de senha vazada (_k-anonymity_)                           | Planejado                                                                                                               |
 | 5     | Login, sessões no Valkey, cookies `__Host-`, listagem e revogação de sessões                  | Planejado                                                                                                               |
 | 6     | Rate limit distribuído e defesa contra _credential stuffing_                                  | Planejado                                                                                                               |
@@ -135,7 +137,7 @@ A detecção de ameaças funciona em três camadas:
 
 ## 🚀 Como começar
 
-**Requisitos:** Node.js 26 (npm 11 ou mais recente), [pre-commit](https://pre-commit.com/) e Docker com Compose.
+**Requisitos:** Node.js 26 (npm 11 ou mais recente), [pre-commit](https://pre-commit.com/) e Docker com Compose. O Docker precisa estar rodando para o `npm test`: os testes de integração sobem o próprio PostgreSQL.
 
 ```bash
 git clone https://github.com/ADSLustosa/sentinel-auth.git
@@ -149,24 +151,29 @@ pre-commit install # varredura de segredos e verificações antes de cada commit
 
 ```bash
 cp .env.example .env && chmod 600 .env   # segredos locais, ignorados pelo Git
-# troca as senhas de exemplo por senhas aleatórias
-sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
+# senhas aleatórias; a do banco também vai para a DATABASE_URL
+pg_password="$(openssl rand -hex 24)"
+sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=${pg_password}/" .env
+sed -i "s/change-me@/${pg_password}@/" .env
 sed -i "s/^VALKEY_PASSWORD=.*/VALKEY_PASSWORD=$(openssl rand -hex 24)/" .env
+unset pg_password
 docker compose up -d --wait              # PostgreSQL e Valkey, só em 127.0.0.1
+npm run db:migrate --workspace apps/api  # aplica as migrações do banco
 npm run build --workspace apps/api
-npm start --workspace apps/api           # http://127.0.0.1:3000/health
+npm start --workspace apps/api           # http://127.0.0.1:3000/health/ready
 ```
 
-As portas 5432 ou 6379 já estão em uso? Defina `POSTGRES_PORT` e `VALKEY_PORT` no `.env`.
+As portas 5432 ou 6379 já estão em uso? Defina `POSTGRES_PORT` e `VALKEY_PORT` no `.env`, e a mesma porta do PostgreSQL na `DATABASE_URL`.
 
-| Comando             | O que faz                                                            |
-| ------------------- | -------------------------------------------------------------------- |
-| `npm run typecheck` | Verifica os tipos de todos os workspaces                             |
-| `npm run lint`      | Verifica lint e formatação (somente leitura)                         |
-| `npm run lint:fix`  | Aplica as correções seguras de lint e formatação                     |
-| `npm test`          | Roda os testes de todos os workspaces                                |
-| `npm run smoke:api` | Sobe a API compilada e confere o `/health` e o desligamento gracioso |
-| `npm run brand`     | Regenera os visuais do README em `assets/`                           |
+| Comando                                   | O que faz                                                                               |
+| ----------------------------------------- | --------------------------------------------------------------------------------------- |
+| `npm run typecheck`                       | Verifica os tipos de todos os workspaces                                                |
+| `npm run lint`                            | Verifica lint e formatação (somente leitura)                                            |
+| `npm run lint:fix`                        | Aplica as correções seguras de lint e formatação                                        |
+| `npm test`                                | Roda os testes de todos os workspaces (com o Docker rodando)                            |
+| `npm run smoke:api`                       | Sobe a API compilada e confere o `/health`, o `/health/ready` e o desligamento gracioso |
+| `npm run db:migrate --workspace apps/api` | Aplica as migrações do banco (`prisma migrate deploy`)                                  |
+| `npm run brand`                           | Regenera os visuais do README em `assets/`                                              |
 
 ---
 

@@ -10,7 +10,8 @@ if [[ ! -f "$entry" ]]; then
   exit 1
 fi
 
-HOST=127.0.0.1 PORT="$port" NODE_ENV=production node "$entry" &
+# A URL aponta para a porta 1, onde não há banco: a API sobe sem conectar.
+DATABASE_URL="postgresql://smoke:smoke@127.0.0.1:1/smoke" HOST=127.0.0.1 PORT="$port" NODE_ENV=production node "$entry" &
 pid=$!
 trap 'kill -KILL "$pid" 2>/dev/null || true' EXIT
 
@@ -27,6 +28,15 @@ if [[ "$body" != '{"status":"ok"}' ]]; then
   exit 1
 fi
 echo "smoke: GET /health OK"
+
+# Sem banco, a prontidão precisa ser 503. A rota só responde se o Nest
+# conseguiu injetar o PrismaService no controller: prova os metadados do build.
+ready="$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port}/health/ready")"
+if [[ "$ready" != "503" ]]; then
+  echo "smoke: /health/ready respondeu ${ready}; esperado 503 sem banco" >&2
+  exit 1
+fi
+echo "smoke: GET /health/ready 503 sem banco OK"
 
 kill -TERM "$pid"
 for _ in $(seq 1 50); do

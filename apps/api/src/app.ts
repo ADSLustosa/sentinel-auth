@@ -6,12 +6,14 @@ import {
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { AppModule } from "./app.module.ts";
+import type { AppConfig } from "./config/config.ts";
 
 export async function createApp(
+  config: AppConfig,
   nestOptions: NestApplicationOptions = {},
 ): Promise<NestFastifyApplication> {
   const app = await NestFactory.create<NestFastifyApplication>(
-    AppModule,
+    AppModule.register(config),
     new FastifyAdapter(),
     nestOptions,
   );
