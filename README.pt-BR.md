@@ -73,22 +73,23 @@ A maioria das invasões de conta não quebra senhas: ela **reaproveita senhas va
 | Qualidade de código  | Biome como linter e formatador                                                                                                                                                                                                                                                                                      |
 | Testes               | Vitest, com os testes escritos antes do código; testes de integração num PostgreSQL 18 descartável, criado pelo Testcontainers e migrado como em produção; e um smoke test que sobe o build compilado                                                                                                               |
 | Proteções locais     | Ganchos do pre-commit: varredura de segredos com gitleaks, detecção de chave privada, validação de JSON/YAML, Biome                                                                                                                                                                                                 |
-| CI                   | GitHub Actions: `Typecheck and lint`, `Secret scan` (histórico completo) e `Tests` (testes, build, smoke test e verificação dos visuais gerados)                                                                                                                                                                    |
+| CI                   | GitHub Actions: `Typecheck and lint` (com `npm audit --omit=dev`), `Secret scan` (histórico completo) e `Tests` (testes, build, smoke test e verificação dos visuais gerados)                                                                                                                                       |
 | Identidade visual    | `tools/brand`: banner e diagrama animados gerados a partir de tokens de design, em inglês e português, com suporte a movimento reduzido                                                                                                                                                                             |
 
 ### 🔐 Proteção da cadeia de suprimentos
 
-| Decisão                                                         | Por quê                                                                                          |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Actions fixadas pelo SHA do commit                              | Uma tag pode ser movida para código malicioso; um commit, não                                    |
-| Imagens de contêiner fixadas por tag e digest                   | Uma tag pode ser republicada com outro conteúdo; um digest identifica uma única imagem exata     |
-| `overrides` escopados para dependências transitivas vulneráveis | A correção atinge só o pacote que precisa dela; `npm audit --omit=dev` aponta 0 vulnerabilidades |
-| `permissions: {}` e tokens só de leitura por job                | Uma action comprometida recebe um token que não consegue escrever no repositório                 |
-| `ignore-scripts=true`                                           | Dependências não executam scripts de instalação, porta de entrada comum de malware               |
-| `save-exact=true` e `npm ci`                                    | O código que roda é exatamente o que está no `package-lock.json`                                 |
-| Dependabot com _cooldown_ de 7 dias                             | Versões novas esperam uma semana, a janela em que pacotes comprometidos costumam ser descobertos |
-| Sem cache de dependências no CI                                 | Elimina um caminho de _cache poisoning_ entre pull requests e a `main`                           |
-| Commits assinados e `main` protegida                            | Toda mudança chega por pull request revisado, com autoria verificada                             |
+| Decisão                                                         | Por quê                                                                                                                        |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Actions fixadas pelo SHA do commit                              | Uma tag pode ser movida para código malicioso; um commit, não                                                                  |
+| Imagens de contêiner fixadas por tag e digest                   | Uma tag pode ser republicada com outro conteúdo; um digest identifica uma única imagem exata                                   |
+| `overrides` escopados para dependências transitivas vulneráveis | A correção atinge só o pacote que precisa dela, sem atualizar a árvore inteira                                                 |
+| `npm audit --omit=dev` no CI                                    | Uma dependência de produção vulnerável derruba o build; alertas só de desenvolvimento são avaliados e documentados caso a caso |
+| `permissions: {}` e tokens só de leitura por job                | Uma action comprometida recebe um token que não consegue escrever no repositório                                               |
+| `ignore-scripts=true`                                           | Dependências não executam scripts de instalação, porta de entrada comum de malware                                             |
+| `save-exact=true` e `npm ci`                                    | O código que roda é exatamente o que está no `package-lock.json`                                                               |
+| Dependabot com _cooldown_ de 7 dias                             | Versões novas esperam uma semana, a janela em que pacotes comprometidos costumam ser descobertos                               |
+| Sem cache de dependências no CI                                 | Elimina um caminho de _cache poisoning_ entre pull requests e a `main`                                                         |
+| Commits assinados e `main` protegida                            | Toda mudança chega por pull request revisado, com autoria verificada                                                           |
 
 ---
 
