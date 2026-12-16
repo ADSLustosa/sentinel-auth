@@ -6,8 +6,12 @@ services:
     image: postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER no .env}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      # A senha chega como arquivo (secret), não como variável de ambiente:
+      # variáveis ficam gravadas na configuração e aparecem no docker inspect.
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       POSTGRES_DB: ${POSTGRES_DB:?defina POSTGRES_DB no .env}
+    secrets:
+      - postgres_password
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -29,8 +33,8 @@ services:
     configs:
       - source: valkey-conf
         target: /usr/local/etc/valkey/valkey.conf
-    environment:
-      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?defina VALKEY_PASSWORD no .env}
+    secrets:
+      - valkey_password
     ports:
       - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
     volumes:
@@ -39,7 +43,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          'REDISCLI_AUTH="$${VALKEY_PASSWORD}" VALKEYCLI_AUTH="$${VALKEY_PASSWORD}" valkey-cli ping | grep -q PONG',
+          'pw="$$(cat /run/secrets/valkey_password)" && REDISCLI_AUTH="$$pw" VALKEYCLI_AUTH="$$pw" valkey-cli ping | grep -q PONG',
         ]
       interval: 5s
       timeout: 3s
@@ -48,6 +52,21 @@ services:
     security_opt:
       - "no-new-privileges:true"
     restart: unless-stopped
+
+# Os secrets leem a senha do .env (fonte única) e a montam como arquivo em
+# /run/secrets/<nome>, fora das variáveis de ambiente do contêiner.
+secrets:
+  postgres_password:
+    environment: POSTGRES_PASSWORD
+  valkey_password:
+    environment: VALKEY_PASSWORD
+
+# Um secret com "environment" não falha se a variável faltar: o serviço subiria
+# com senha vazia. Este campo x- só existe para disparar as guardas :?; o
+# Compose interpola, mas não o entrega a nenhum contêiner.
+x-senhas-obrigatorias:
+  - ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+  - ${VALKEY_PASSWORD:?defina VALKEY_PASSWORD no .env}
 
 configs:
   valkey-conf:
