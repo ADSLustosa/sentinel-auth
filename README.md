@@ -70,22 +70,23 @@ Most account takeovers do not break passwords: they **reuse passwords leaked fro
 | Code quality         | Biome as linter and formatter                                                                                                                                                                                                                                                                               |
 | Tests                | Vitest, written test-first; integration tests against a disposable PostgreSQL 18 started by Testcontainers and migrated as in production; a smoke test that boots the compiled build                                                                                                                        |
 | Local guardrails     | pre-commit hooks: gitleaks secret scanning, private key detection, JSON/YAML validation, Biome                                                                                                                                                                                                              |
-| CI                   | GitHub Actions: `Typecheck and lint`, `Secret scan` (full history) and `Tests` (tests, build, smoke test, generated-visuals check)                                                                                                                                                                          |
+| CI                   | GitHub Actions: `Typecheck and lint` (plus `npm audit --omit=dev`), `Secret scan` (full history) and `Tests` (tests, build, smoke test, generated-visuals check)                                                                                                                                            |
 | Visual identity      | `tools/brand`: animated banner and diagram generated from design tokens, in English and Portuguese, with reduced-motion support                                                                                                                                                                             |
 
 ### 🔐 Supply-chain hardening
 
-| Decision                                                  | Why                                                                                            |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Actions pinned by commit SHA                              | A tag can be moved to malicious code; a commit cannot                                          |
-| Container images pinned by tag and digest                 | A tag can be republished with different content; a digest names one exact image                |
-| Scoped `overrides` for vulnerable transitive dependencies | A fix reaches only the package that needs it; `npm audit --omit=dev` reports 0 vulnerabilities |
-| `permissions: {}` and read-only tokens per job            | A compromised action gets a token that cannot write to the repository                          |
-| `ignore-scripts=true`                                     | Dependencies cannot run install scripts, a common malware entry point                          |
-| `save-exact=true` and `npm ci`                            | The code that runs is exactly the code in `package-lock.json`                                  |
-| Dependabot with a 7-day cooldown                          | New releases wait a week, the window in which compromised packages are usually caught          |
-| No dependency cache in CI                                 | Removes a cache poisoning path between pull requests and `main`                                |
-| Signed commits and a protected `main`                     | Every change arrives through a reviewed pull request with verified authorship                  |
+| Decision                                                  | Why                                                                                                              |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Actions pinned by commit SHA                              | A tag can be moved to malicious code; a commit cannot                                                            |
+| Container images pinned by tag and digest                 | A tag can be republished with different content; a digest names one exact image                                  |
+| Scoped `overrides` for vulnerable transitive dependencies | A fix reaches only the package that needs it, without upgrading the whole tree                                   |
+| `npm audit --omit=dev` in CI                              | A vulnerable production dependency fails the build; dev-only advisories are reviewed and documented case by case |
+| `permissions: {}` and read-only tokens per job            | A compromised action gets a token that cannot write to the repository                                            |
+| `ignore-scripts=true`                                     | Dependencies cannot run install scripts, a common malware entry point                                            |
+| `save-exact=true` and `npm ci`                            | The code that runs is exactly the code in `package-lock.json`                                                    |
+| Dependabot with a 7-day cooldown                          | New releases wait a week, the window in which compromised packages are usually caught                            |
+| No dependency cache in CI                                 | Removes a cache poisoning path between pull requests and `main`                                                  |
+| Signed commits and a protected `main`                     | Every change arrives through a reviewed pull request with verified authorship                                    |
 
 ---
 
