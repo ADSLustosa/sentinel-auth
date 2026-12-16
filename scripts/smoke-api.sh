@@ -29,6 +29,15 @@ if [[ "$body" != '{"status":"ok"}' ]]; then
 fi
 echo "smoke: GET /health OK"
 
+# Sem banco, a prontidão precisa ser 503. A rota só responde se o Nest
+# conseguiu injetar o PrismaService no controller: prova os metadados do build.
+ready="$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port}/health/ready")"
+if [[ "$ready" != "503" ]]; then
+  echo "smoke: /health/ready respondeu ${ready}; esperado 503 sem banco" >&2
+  exit 1
+fi
+echo "smoke: GET /health/ready 503 sem banco OK"
+
 kill -TERM "$pid"
 for _ in $(seq 1 50); do
   kill -0 "$pid" 2>/dev/null || break
