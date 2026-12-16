@@ -18,7 +18,7 @@ Cada login recebe uma nota de risco, e o serviço decide: liberar, pedir um segu
 
 [Em linguagem simples](#-em-linguagem-simples) ·
 [O que já existe](#-o-que-já-existe) ·
-[Arquitetura planejada](#-arquitetura-planejada) ·
+[Arquitetura](#-arquitetura) ·
 [Roadmap](#-roadmap) ·
 [Como começar](#-como-começar)
 
@@ -93,19 +93,12 @@ A maioria das invasões de conta não quebra senhas: ela **reaproveita senhas va
 
 ---
 
-## 🧱 Arquitetura planejada
+## 🧱 Arquitetura
 
 > [!IMPORTANT]
-> **Planejado.** Por enquanto, existem a API, o schema do banco e os bancos locais. Todo o resto desta seção é o alvo que o roadmap vai construir.
+> **Parte planejada.** O diagrama marca o que já está pronto: a API, o schema do banco e os bancos locais. Cada outra parte mostra a etapa do roadmap que a entrega.
 
-```mermaid
-flowchart LR
-  web["apps/web<br/>Console de segurança em React"] --> api["apps/api<br/>NestJS"]
-  api --> pg[("PostgreSQL<br/>usuários, credenciais,<br/>eventos de login")]
-  api --> redis[("Valkey<br/>sessões, limites de taxa")]
-  api --> risk["Motor de risco<br/>regras + modelo de anomalia"]
-  risk -. "incidentes, fora do caminho do login" .-> llm["Analista de incidentes com LLM"]
-```
+![Arquitetura do sentinel-auth: um painel do admin em React chama a API NestJS, que guarda contas e eventos de login no PostgreSQL, sessões e limites de taxa no Valkey, e pede uma nota a um motor de risco (regras mais um modelo de ML). Um analista com LLM resume os incidentes fora do caminho do login. A API e o PostgreSQL estão prontos; cada outra parte mostra a etapa do roadmap que a entrega.](assets/architecture.pt-BR.svg)
 
 A detecção de ameaças funciona em três camadas:
 
