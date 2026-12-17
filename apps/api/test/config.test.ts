@@ -21,6 +21,7 @@ describe("loadConfig", () => {
       HOST: "127.0.0.1",
       PORT: 3000,
       DATABASE_URL: databaseUrl,
+      PWNED_PASSWORDS_URL: "https://api.pwnedpasswords.com",
     });
   });
 
@@ -30,6 +31,7 @@ describe("loadConfig", () => {
       NODE_ENV: "production",
       HOST: "0.0.0.0",
       PORT: "8080",
+      PWNED_PASSWORDS_URL: "http://127.0.0.1:8787/",
     };
 
     expect(loadConfig(env)).toEqual({
@@ -37,6 +39,7 @@ describe("loadConfig", () => {
       HOST: "0.0.0.0",
       PORT: 8080,
       DATABASE_URL: databaseUrl,
+      PWNED_PASSWORDS_URL: "http://127.0.0.1:8787",
     });
   });
 
@@ -54,6 +57,9 @@ describe("loadConfig", () => {
     ["DATABASE_URL", "not-a-url"],
     ["DATABASE_URL", "mysql://sentinel:pw@127.0.0.1:3306/sentinel_auth"],
     ["DATABASE_URL", "https://example.com"],
+    ["PWNED_PASSWORDS_URL", "not-a-url"],
+    ["PWNED_PASSWORDS_URL", "ftp://127.0.0.1"],
+    ["PWNED_PASSWORDS_URL", "http://api.pwnedpasswords.com"],
   ])("rejects %s=%s", (key, value) => {
     expect(() => loadConfig({ ...valid, [key]: value })).toThrow(
       /Invalid configuration/,
