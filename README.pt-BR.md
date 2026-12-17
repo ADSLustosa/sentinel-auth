@@ -60,21 +60,33 @@ A maioria das invasões de conta não quebra senhas: ela **reaproveita senhas va
 
 ## 🧭 O que já existe
 
-**Etapa 3: schema do banco com Prisma.** A API agora tem um schema PostgreSQL versionado para usuários, credenciais de senha e eventos de login, injeta o seu primeiro provider e informa se consegue atender. Cadastro e login começam na Etapa 4.
+**Etapa 4: cadastro.** O `POST /auth/sign-up` só cria contas com senhas longas o bastante e ausentes das bases de vazamentos, guarda-as como hashes Argon2id e nunca revela quais e-mails já têm conta. Login e sessões começam na Etapa 5.
 
 | Área                 | O que está pronto                                                                                                                                                                                                                                                                                                   |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Monorepo             | npm workspaces (`apps/*`, `packages/*`, `tools/*`) com um único lockfile                                                                                                                                                                                                                                            |
 | TypeScript           | Configuração base estrita compartilhada por todos os workspaces; TypeScript 7 (compilador nativo)                                                                                                                                                                                                                   |
 | `apps/api`           | NestJS 12 sobre Fastify (ESM nativo): `GET /health` (liveness) e `GET /health/ready` (readiness: 503 quando o banco não responde, sem vazar detalhes), configuração validada com Zod na inicialização (`DATABASE_URL` obrigatória e nunca exibida), cabeçalhos de segurança em toda resposta, desligamento gracioso |
+| Cadastro             | `POST /auth/sign-up`; detalhes em [Segurança do cadastro](#-segurança-do-cadastro)                                                                                                                                                                                                                                  |
 | `packages/shared`    | Pacote isomórfico: o compilador **rejeita** qualquer API exclusiva do Node.js ou do navegador                                                                                                                                                                                                                       |
 | Infraestrutura local | Docker Compose com PostgreSQL 18 e Valkey 9: imagens fixadas pelo digest, portas só em `127.0.0.1`, health checks, as duas senhas montadas como secrets do Compose (fora da lista de processos e do `docker inspect`)                                                                                               |
 | Banco de dados       | Prisma ORM 7 (sem o query engine em Rust) com `users`, `password_credentials` e `login_events`; chaves UUIDv7 geradas pelo PostgreSQL 18; constraints `CHECK` que recusam e-mails não normalizados e qualquer valor que não seja um hash Argon2id; migrações SQL versionadas e revisadas                            |
 | Qualidade de código  | Biome como linter e formatador                                                                                                                                                                                                                                                                                      |
-| Testes               | Vitest, com os testes escritos antes do código; testes de integração num PostgreSQL 18 descartável, criado pelo Testcontainers e migrado como em produção; e um smoke test que sobe o build compilado                                                                                                               |
+| Testes               | Vitest, com os testes escritos antes do código; testes de integração num PostgreSQL 18 descartável, criado pelo Testcontainers e migrado como em produção; uma versão falsa e local da API Pwned Passwords, para nenhum teste sair para a internet; e um smoke test que sobe o build compilado                      |
 | Proteções locais     | Ganchos do pre-commit: varredura de segredos com gitleaks, detecção de chave privada, validação de JSON/YAML, Biome                                                                                                                                                                                                 |
 | CI                   | GitHub Actions: `Typecheck and lint` (com `npm audit --omit=dev`), `Secret scan` (histórico completo) e `Tests` (testes, build, smoke test e verificação dos visuais gerados)                                                                                                                                       |
 | Identidade visual    | `tools/brand`: banner e diagrama animados gerados a partir de tokens de design, em inglês e português, com suporte a movimento reduzido                                                                                                                                                                             |
+
+### 🔑 Segurança do cadastro
+
+| Decisão                                                             | Por quê                                                                                                                                                                         |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 15 a 128 caracteres, contados em code points Unicode depois do NFKC | O NIST SP 800-63B-4 exige 15 quando a senha é o único fator; o teto limita o custo do hash; a normalização faz o mesmo texto, digitado em qualquer teclado, virar a mesma senha |
+| Verificação de senha vazada com k-anonimato (Pwned Passwords)       | Só os 5 primeiros caracteres de um SHA-1 saem do servidor, e o `Add-Padding` esconde o tamanho da resposta                                                                      |
+| Fail closed: `503` quando a verificação não pode ser feita          | Nenhuma conta nasce sem a verificação; a página de login de um Wi-Fi público nunca é lida como "não vazada"                                                                     |
+| Argon2id do `node:crypto`, custo da OWASP (19 MiB, t=2, p=1)        | Hash que exige memória, sem dependência, conferido com o vetor de teste da RFC 9106; o custo fica gravado em cada hash PHC e pode subir depois                                  |
+| Mesmo `202` e o mesmo trabalho para um e-mail já cadastrado         | O cadastro não revela, nem pela resposta nem pelo tempo, quais e-mails têm conta                                                                                                |
+| Comparação do hash em tempo constante                               | O tempo de resposta não revela quantos bytes de um hash coincidiram                                                                                                             |
 
 ### 🔐 Proteção da cadeia de suprimentos
 
@@ -117,7 +129,7 @@ A detecção de ameaças funciona em três camadas:
 | 1     | Setup do monorepo e higiene do repositório                                                    | ✅ ([#2](https://github.com/ADSLustosa/sentinel-auth/pull/2), [#3](https://github.com/ADSLustosa/sentinel-auth/pull/3)) |
 | 2     | Docker Compose (PostgreSQL, Valkey), esqueleto do NestJS, health check, configuração validada | ✅ ([#8](https://github.com/ADSLustosa/sentinel-auth/pull/8))                                                           |
 | 3     | Schema do banco com Prisma                                                                    | ✅ ([#12](https://github.com/ADSLustosa/sentinel-auth/pull/12))                                                         |
-| 4     | Cadastro com Argon2id e verificação de senha vazada (_k-anonymity_)                           | Planejado                                                                                                               |
+| 4     | Cadastro com Argon2id e verificação de senha vazada (_k-anonymity_)                           | ✅ ([#19](https://github.com/ADSLustosa/sentinel-auth/pull/19))                                                         |
 | 5     | Login, sessões no Valkey, cookies `__Host-`, listagem e revogação de sessões                  | Planejado                                                                                                               |
 | 6     | Rate limit distribuído e defesa contra _credential stuffing_                                  | Planejado                                                                                                               |
 | 7     | MFA: TOTP com códigos de recuperação, depois passkeys (WebAuthn)                              | Planejado                                                                                                               |
@@ -159,15 +171,15 @@ npm start --workspace apps/api           # http://127.0.0.1:3000/health/ready
 
 As portas 5432 ou 6379 já estão em uso? Defina `POSTGRES_PORT` e `VALKEY_PORT` no `.env`, e a mesma porta do PostgreSQL na `DATABASE_URL`.
 
-| Comando                                   | O que faz                                                                               |
-| ----------------------------------------- | --------------------------------------------------------------------------------------- |
-| `npm run typecheck`                       | Verifica os tipos de todos os workspaces                                                |
-| `npm run lint`                            | Verifica lint e formatação (somente leitura)                                            |
-| `npm run lint:fix`                        | Aplica as correções seguras de lint e formatação                                        |
-| `npm test`                                | Roda os testes de todos os workspaces (com o Docker rodando)                            |
-| `npm run smoke:api`                       | Sobe a API compilada e confere o `/health`, o `/health/ready` e o desligamento gracioso |
-| `npm run db:migrate --workspace apps/api` | Aplica as migrações do banco (`prisma migrate deploy`)                                  |
-| `npm run brand`                           | Regenera os visuais do README em `assets/`                                              |
+| Comando                                   | O que faz                                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------------------------- |
+| `npm run typecheck`                       | Verifica os tipos de todos os workspaces                                              |
+| `npm run lint`                            | Verifica lint e formatação (somente leitura)                                          |
+| `npm run lint:fix`                        | Aplica as correções seguras de lint e formatação                                      |
+| `npm test`                                | Roda os testes de todos os workspaces (com o Docker rodando)                          |
+| `npm run smoke:api`                       | Sobe a API compilada e confere os health checks, o cadastro e o desligamento gracioso |
+| `npm run db:migrate --workspace apps/api` | Aplica as migrações do banco (`prisma migrate deploy`)                                |
+| `npm run brand`                           | Regenera os visuais do README em `assets/`                                            |
 
 ---
 
