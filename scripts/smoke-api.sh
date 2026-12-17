@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Sobe o build real da API (dist/), confere GET /health e o desligamento gracioso.
+# Sobe o build real da API (dist/), confere GET /health, o cadastro e o
+# desligamento gracioso.
 set -euo pipefail
 
 port="${SMOKE_PORT:-3999}"
@@ -10,8 +11,9 @@ if [[ ! -f "$entry" ]]; then
   exit 1
 fi
 
-# A URL aponta para a porta 1, onde não há banco: a API sobe sem conectar.
-DATABASE_URL="postgresql://smoke:smoke@127.0.0.1:1/smoke" HOST=127.0.0.1 PORT="$port" NODE_ENV=production node "$entry" &
+# As URLs apontam para a porta 1, onde nada escuta: a API sobe sem banco e
+# sem consultar a internet.
+PWNED_PASSWORDS_URL="http://127.0.0.1:1" DATABASE_URL="postgresql://smoke:smoke@127.0.0.1:1/smoke" HOST=127.0.0.1 PORT="$port" NODE_ENV=production node "$entry" &
 pid=$!
 trap 'kill -KILL "$pid" 2>/dev/null || true' EXIT
 
@@ -37,6 +39,29 @@ if [[ "$ready" != "503" ]]; then
   exit 1
 fi
 echo "smoke: GET /health/ready 503 sem banco OK"
+
+signup() {
+  curl -sS -H 'content-type: application/json' -d "$1" -w ' %{http_code}' \
+    "http://127.0.0.1:${port}/auth/sign-up"
+}
+
+# Senha curta: 400 sem rede nem banco. A resposta só existe se o Nest
+# injetou o SignUpService no AuthController (metadados do build).
+short="$(signup '{"email":"smoke@example.com","password":"short"}')"
+if [[ "$short" != '{"error":"password_too_short"} 400' ]]; then
+  echo "smoke: cadastro com senha curta respondeu '${short}'" >&2
+  exit 1
+fi
+echo "smoke: POST /auth/sign-up senha curta 400 OK"
+
+# Senha válida com a base de vazamentos inacessível: 503 (fail closed).
+# Prova a injeção do BREACH_CHECKER no build.
+down="$(signup '{"email":"smoke@example.com","password":"correct horse battery staple 42"}')"
+if [[ "$down" != '{"error":"breach_check_unavailable"} 503' ]]; then
+  echo "smoke: cadastro sem a base de vazamentos respondeu '${down}'" >&2
+  exit 1
+fi
+echo "smoke: POST /auth/sign-up 503 sem a base de vazamentos OK"
 
 kill -TERM "$pid"
 for _ in $(seq 1 50); do
