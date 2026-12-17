@@ -1,4 +1,7 @@
 import { type DynamicModule, Module } from "@nestjs/common";
+import { AuthController } from "./auth/auth.controller.ts";
+import { createBreachChecker } from "./auth/breached-password.ts";
+import { BREACH_CHECKER, SignUpService } from "./auth/sign-up.service.ts";
 import { APP_CONFIG, type AppConfig } from "./config/config.ts";
 import { PrismaService } from "./database/prisma.service.ts";
 import { HealthController } from "./health/health.controller.ts";
@@ -9,8 +12,18 @@ export class AppModule {
   static register(config: AppConfig): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController],
-      providers: [{ provide: APP_CONFIG, useValue: config }, PrismaService],
+      controllers: [HealthController, AuthController],
+      providers: [
+        { provide: APP_CONFIG, useValue: config },
+        PrismaService,
+        {
+          provide: BREACH_CHECKER,
+          useValue: createBreachChecker({
+            baseUrl: config.PWNED_PASSWORDS_URL,
+          }),
+        },
+        SignUpService,
+      ],
     };
   }
 }

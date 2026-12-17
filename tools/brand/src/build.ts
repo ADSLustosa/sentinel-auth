@@ -759,7 +759,7 @@ function flow(c: Copy): string {
 
 // Última etapa do roadmap já mesclada. Atualizar a cada etapa concluída:
 // o diagrama marca como pronto tudo o que termina até ela.
-const builtThroughStage = 3;
+const builtThroughStage = 4;
 
 // Etapas do roadmap que entregam cada componente (primeira e última).
 const deliveredIn: Record<NodeId, [number, number]> = {
