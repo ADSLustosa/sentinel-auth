@@ -3,7 +3,8 @@ import { loadConfig } from "../src/config/config.ts";
 
 const databaseUrl =
   "postgresql://sentinel:test-password@127.0.0.1:5432/sentinel_auth";
-const valid = { DATABASE_URL: databaseUrl };
+const valkeyUrl = "redis://:test-password@127.0.0.1:6379";
+const valid = { DATABASE_URL: databaseUrl, VALKEY_URL: valkeyUrl };
 
 function errorMessage(env: Record<string, string>): string {
   try {
@@ -21,6 +22,7 @@ describe("loadConfig", () => {
       HOST: "127.0.0.1",
       PORT: 3000,
       DATABASE_URL: databaseUrl,
+      VALKEY_URL: valkeyUrl,
       PWNED_PASSWORDS_URL: "https://api.pwnedpasswords.com",
     });
   });
@@ -39,12 +41,17 @@ describe("loadConfig", () => {
       HOST: "0.0.0.0",
       PORT: 8080,
       DATABASE_URL: databaseUrl,
+      VALKEY_URL: valkeyUrl,
       PWNED_PASSWORDS_URL: "http://127.0.0.1:8787",
     });
   });
 
   it("requires DATABASE_URL, which has no default", () => {
     expect(errorMessage({})).toContain("DATABASE_URL");
+  });
+
+  it("requires VALKEY_URL, which has no default", () => {
+    expect(errorMessage({ DATABASE_URL: databaseUrl })).toContain("VALKEY_URL");
   });
 
   it.each([
@@ -60,6 +67,9 @@ describe("loadConfig", () => {
     ["PWNED_PASSWORDS_URL", "not-a-url"],
     ["PWNED_PASSWORDS_URL", "ftp://127.0.0.1"],
     ["PWNED_PASSWORDS_URL", "http://api.pwnedpasswords.com"],
+    ["VALKEY_URL", "not-a-url"],
+    ["VALKEY_URL", "http://127.0.0.1:6379"],
+    ["VALKEY_URL", "postgresql://127.0.0.1:6379"],
   ])("rejects %s=%s", (key, value) => {
     expect(() => loadConfig({ ...valid, [key]: value })).toThrow(
       /Invalid configuration/,
@@ -83,5 +93,17 @@ describe("loadConfig", () => {
     expect(message).toContain("DATABASE_URL");
     expect(message).not.toContain(password);
     expect(message).not.toContain("db.internal");
+  });
+
+  it("never echoes a rejected Valkey URL, which carries a password", () => {
+    const password = "s3cr3t-valkey-password";
+    const message = errorMessage({
+      ...valid,
+      VALKEY_URL: `http://:${password}@cache.internal:6379`,
+    });
+
+    expect(message).toContain("VALKEY_URL");
+    expect(message).not.toContain(password);
+    expect(message).not.toContain("cache.internal");
   });
 });

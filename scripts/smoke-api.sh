@@ -13,7 +13,7 @@ fi
 
 # As URLs apontam para a porta 1, onde nada escuta: a API sobe sem banco e
 # sem consultar a internet.
-PWNED_PASSWORDS_URL="http://127.0.0.1:1" DATABASE_URL="postgresql://smoke:smoke@127.0.0.1:1/smoke" HOST=127.0.0.1 PORT="$port" NODE_ENV=production node "$entry" &
+PWNED_PASSWORDS_URL="http://127.0.0.1:1" VALKEY_URL="redis://127.0.0.1:1" DATABASE_URL="postgresql://smoke:smoke@127.0.0.1:1/smoke" HOST=127.0.0.1 PORT="$port" NODE_ENV=production node "$entry" &
 pid=$!
 trap 'kill -KILL "$pid" 2>/dev/null || true' EXIT
 

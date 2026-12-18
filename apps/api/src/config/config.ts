@@ -11,6 +11,8 @@ export const configSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   // Sem valor padrão: um padrão esconderia uma configuração esquecida.
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  // Sessões. Também sem padrão e com senha: nunca exibida. rediss:// = TLS.
+  VALKEY_URL: z.url({ protocol: /^rediss?$/ }),
   // Base da API Pwned Passwords; aponte para um espelho próprio, se houver.
   PWNED_PASSWORDS_URL: z
     .url({ protocol: /^https?$/ })

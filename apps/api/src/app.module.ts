@@ -5,6 +5,7 @@ import { BREACH_CHECKER, SignUpService } from "./auth/sign-up.service.ts";
 import { APP_CONFIG, type AppConfig } from "./config/config.ts";
 import { PrismaService } from "./database/prisma.service.ts";
 import { HealthController } from "./health/health.controller.ts";
+import { ValkeyService } from "./sessions/valkey.service.ts";
 
 @Module({})
 export class AppModule {
@@ -16,6 +17,7 @@ export class AppModule {
       providers: [
         { provide: APP_CONFIG, useValue: config },
         PrismaService,
+        ValkeyService,
         {
           provide: BREACH_CHECKER,
           useValue: createBreachChecker({
