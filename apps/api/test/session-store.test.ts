@@ -41,7 +41,15 @@ describe("SessionStore with Valkey 9", () => {
     expect(first).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(second).not.toBe(first);
     const keys = await valkey.keys("*");
-    const values = await Promise.all(keys.map((key) => valkey.get(key)));
+    // Sessões são strings; o índice por usuário é um hash do Valkey.
+    expect(keys).toContain("user-sessions:user-1");
+    const values = await Promise.all(
+      keys.map(async (key) =>
+        (await valkey.type(key)) === "hash"
+          ? JSON.stringify(await valkey.hgetall(key))
+          : valkey.get(key),
+      ),
+    );
     for (const text of [...keys, ...values]) {
       expect(text).not.toContain(first);
       expect(text).not.toContain(second);
