@@ -2,9 +2,12 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Logger,
+  NotFoundException,
+  Param,
   Post,
   Req,
   Res,
@@ -12,7 +15,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { z } from "zod";
-import { SessionStore } from "../sessions/session-store.ts";
+import { type Session, SessionStore } from "../sessions/session-store.ts";
 import { BreachCheckUnavailableError } from "./breached-password.ts";
 import {
   clearedSessionCookie,
@@ -41,6 +44,19 @@ interface ClientRequest {
 
 interface HeaderReply {
   header(name: string, value: string): unknown;
+}
+
+// ID público de sessão: 16 bytes em base64url.
+const SESSION_ID = /^[A-Za-z0-9_-]{22}$/;
+
+/** Uma sessão como a lista mostra: sem token, com datas em ISO 8601. */
+interface ListedSession {
+  readonly id: string;
+  readonly createdAt: string;
+  readonly lastSeenAt: string;
+  readonly ipAddress: string;
+  readonly userAgent: string | null;
+  readonly current: boolean;
 }
 
 @Controller("auth")
@@ -116,19 +132,63 @@ export class AuthController {
     @Req() request: ClientRequest,
     @Res({ passthrough: true }) reply: HeaderReply,
   ): Promise<{ userId: string }> {
-    const token = readCookie(request.headers.cookie, SESSION_COOKIE);
-    // resolve() também renova o prazo de inatividade.
-    const session =
-      token === undefined ? undefined : await this.sessions.resolve(token);
-    if (session === undefined) {
-      // Um cookie que não vale mais (expirado, revogado, plantado ou repetido)
-      // é apagado do navegador, para ele parar de mandá-lo.
-      if (request.headers.cookie?.includes(`${SESSION_COOKIE}=`)) {
-        reply.header("set-cookie", clearedSessionCookie());
-      }
-      throw new UnauthorizedException({ error: "unauthenticated" });
-    }
+    const session = await this.requireSession(request, reply);
     return { userId: session.userId };
+  }
+
+  @Get("sessions")
+  async listSessions(
+    @Req() request: ClientRequest,
+    @Res({ passthrough: true }) reply: HeaderReply,
+  ): Promise<{ sessions: ListedSession[] }> {
+    const current = await this.requireSession(request, reply);
+    const sessions = await this.sessions.list(current.userId);
+    return {
+      sessions: sessions.map((session) => ({
+        id: session.id,
+        createdAt: new Date(session.createdAt).toISOString(),
+        lastSeenAt: new Date(session.lastSeenAt).toISOString(),
+        ipAddress: session.ipAddress,
+        userAgent: session.userAgent,
+        current: session.id === current.id,
+      })),
+    };
+  }
+
+  @Delete("sessions/:id")
+  @HttpCode(204)
+  async revokeSession(
+    @Param("id") id: string,
+    @Req() request: ClientRequest,
+    @Res({ passthrough: true }) reply: HeaderReply,
+  ): Promise<void> {
+    const current = await this.requireSession(request, reply);
+    // ID de outro usuário, inexistente ou malformado: a mesma resposta, para
+    // não revelar quais IDs existem.
+    if (
+      !SESSION_ID.test(id) ||
+      !(await this.sessions.revoke(current.userId, id))
+    ) {
+      throw new NotFoundException({ error: "session_not_found" });
+    }
+    if (id === current.id) {
+      // Revogar a própria sessão é sair: o navegador também esquece o cookie.
+      reply.header("set-cookie", clearedSessionCookie());
+    }
+  }
+
+  @Delete("sessions")
+  @HttpCode(204)
+  async revokeOtherSessions(
+    @Req() request: ClientRequest,
+    @Res({ passthrough: true }) reply: HeaderReply,
+  ): Promise<void> {
+    const current = await this.requireSession(request, reply);
+    for (const session of await this.sessions.list(current.userId)) {
+      if (session.id !== current.id) {
+        await this.sessions.revoke(current.userId, session.id);
+      }
+    }
   }
 
   @Post("sign-out")
@@ -144,5 +204,26 @@ export class AuthController {
     }
     // Sempre 204 com o cookie apagado: sair duas vezes não é erro.
     reply.header("set-cookie", clearedSessionCookie());
+  }
+
+  /**
+   * A sessão do cookie, com o uso registrado, ou 401. Um cookie que não vale
+   * mais (expirado, revogado, plantado ou repetido) é apagado do navegador,
+   * para ele parar de mandá-lo.
+   */
+  private async requireSession(
+    request: ClientRequest,
+    reply: HeaderReply,
+  ): Promise<Session> {
+    const token = readCookie(request.headers.cookie, SESSION_COOKIE);
+    const session =
+      token === undefined ? undefined : await this.sessions.resolve(token);
+    if (session === undefined) {
+      if (request.headers.cookie?.includes(`${SESSION_COOKIE}=`)) {
+        reply.header("set-cookie", clearedSessionCookie());
+      }
+      throw new UnauthorizedException({ error: "unauthenticated" });
+    }
+    return session;
   }
 }
