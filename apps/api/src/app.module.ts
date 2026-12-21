@@ -1,10 +1,12 @@
 import { type DynamicModule, Module } from "@nestjs/common";
 import { AuthController } from "./auth/auth.controller.ts";
 import { createBreachChecker } from "./auth/breached-password.ts";
+import { SignInService } from "./auth/sign-in.service.ts";
 import { BREACH_CHECKER, SignUpService } from "./auth/sign-up.service.ts";
 import { APP_CONFIG, type AppConfig } from "./config/config.ts";
 import { PrismaService } from "./database/prisma.service.ts";
 import { HealthController } from "./health/health.controller.ts";
+import { SessionStore } from "./sessions/session-store.ts";
 import { ValkeyService } from "./sessions/valkey.service.ts";
 
 @Module({})
@@ -25,6 +27,13 @@ export class AppModule {
           }),
         },
         SignUpService,
+        // SessionStore não conhece o Nest: a fábrica entrega o cliente Valkey.
+        {
+          provide: SessionStore,
+          useFactory: (valkey: ValkeyService) => new SessionStore(valkey),
+          inject: [ValkeyService],
+        },
+        SignInService,
       ],
     };
   }
