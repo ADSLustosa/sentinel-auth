@@ -157,7 +157,7 @@ A detecção de ameaças funciona em três camadas:
 
 ## 🚀 Como começar
 
-**Requisitos:** Node.js 26 (npm 11 ou mais recente), [pre-commit](https://pre-commit.com/) e Docker com Compose. O Docker precisa estar rodando para o `npm test`: os testes de integração sobem o próprio PostgreSQL.
+**Requisitos:** Node.js 26 (npm 11 ou mais recente), [pre-commit](https://pre-commit.com/) e Docker com Compose. O Docker precisa estar rodando para o `npm test`: os testes de integração sobem o próprio PostgreSQL e o próprio Valkey.
 
 ```bash
 git clone https://github.com/ADSLustosa/sentinel-auth.git

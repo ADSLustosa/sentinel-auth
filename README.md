@@ -154,7 +154,7 @@ Threat detection works in three layers:
 
 ## 🚀 Getting started
 
-**Requirements:** Node.js 26 (npm 11 or later), [pre-commit](https://pre-commit.com/) and Docker with Compose. Docker must be running for `npm test`: the integration tests start their own PostgreSQL.
+**Requirements:** Node.js 26 (npm 11 or later), [pre-commit](https://pre-commit.com/) and Docker with Compose. Docker must be running for `npm test`: the integration tests start their own PostgreSQL and Valkey.
 
 ```bash
 git clone https://github.com/ADSLustosa/sentinel-auth.git
