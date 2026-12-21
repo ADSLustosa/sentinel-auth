@@ -57,14 +57,14 @@ Most account takeovers do not break passwords: they **reuse passwords leaked fro
 
 ## 🧭 What exists today
 
-**Stage 5a: sign-in and sessions.** `POST /auth/sign-in` checks the password without revealing which emails exist, records every attempt and opens a server-side session in Valkey, handed to the browser as a `__Host-` cookie. `GET /auth/session` reads it and `POST /auth/sign-out` ends it on the server. Listing and revoking sessions come next, in Stage 5b.
+**Stage 5: sign-in and sessions.** `POST /auth/sign-in` checks the password without revealing which emails exist, records every attempt and opens a server-side session in Valkey, handed to the browser as a `__Host-` cookie. `GET /auth/session` reads it and `POST /auth/sign-out` ends it on the server. `GET /auth/sessions` lists every active session (device, IP, last use), and `DELETE /auth/sessions/:id` or `DELETE /auth/sessions` ends one of them or all the others.
 
 | Area                 | What is in place                                                                                                                                                                                                                                                                                                                                          |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Monorepo             | npm workspaces (`apps/*`, `packages/*`, `tools/*`) with a single lockfile                                                                                                                                                                                                                                                                                 |
 | TypeScript           | Strict base config shared by every workspace; TypeScript 7 (native compiler)                                                                                                                                                                                                                                                                              |
 | `apps/api`           | NestJS 12 on Fastify (native ESM): `GET /health` (liveness) and `GET /health/ready` (readiness: 503 when the database or Valkey does not answer, without leaking details), configuration validated with Zod at startup (`DATABASE_URL`, `VALKEY_URL` and `APP_ORIGIN` required, URLs never echoed), security headers on every response, graceful shutdown |
-| Sign-in and sessions | `POST /auth/sign-in`, `GET /auth/session`, `POST /auth/sign-out`; details in [Session security](#-session-security)                                                                                                                                                                                                                                       |
+| Sign-in and sessions | `POST /auth/sign-in`, `GET /auth/session`, `POST /auth/sign-out`, `GET /auth/sessions`, `DELETE /auth/sessions/:id`, `DELETE /auth/sessions`; details in [Session security](#-session-security)                                                                                                                                                           |
 | Sign-up              | `POST /auth/sign-up`; details in [Sign-up security](#-sign-up-security)                                                                                                                                                                                                                                                                                   |
 | `packages/shared`    | Isomorphic package: the compiler **rejects** any Node.js-only or browser-only API in it                                                                                                                                                                                                                                                                   |
 | Local infrastructure | Docker Compose with PostgreSQL 18 and Valkey 9: images pinned by digest, ports on `127.0.0.1` only, health checks, both passwords mounted as Compose secrets (out of the process list and `docker inspect`)                                                                                                                                               |
@@ -77,16 +77,20 @@ Most account takeovers do not break passwords: they **reuse passwords leaked fro
 
 ### 🍪 Session security
 
-| Decision                                                                                | Why                                                                                                 |
-| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Opaque random token (32 bytes); Valkey stores only its SHA-256                          | Nothing in the token can be decoded or forged, and a copy of Valkey's data yields no usable session |
-| `__Host-` cookie with `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/` and no `Domain` | Bound to this exact origin, out of reach of scripts and not sent on requests from other sites       |
-| 30 minutes idle, 8 hours at most, enforced by the server                                | A forgotten or stolen session expires on its own; the cookie carries no lifetime of its own         |
-| Sign-out deletes the session on the server                                              | A copied token stops working at once, not just the browser's cookie                                 |
-| A session cookie sent twice is rejected                                                 | Blocks cookie tossing, where a planted cookie pins the victim to the attacker's session             |
-| `403` for state-changing requests from another origin (`Origin`, then `Sec-Fetch-Site`) | A second CSRF barrier besides `SameSite`, applied to every route by default, sign-out included      |
-| Same `401` and the same Argon2id work for an unknown email                              | Sign-in does not reveal, by answer or by timing, which emails have an account                       |
-| Every attempt recorded in `login_events` (IP, User-Agent, outcome)                      | The input for rate limiting (Stage 6) and the risk engine (Stage 8)                                 |
+| Decision                                                                                | Why                                                                                                    |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Opaque random token (32 bytes); Valkey stores only its SHA-256                          | Nothing in the token can be decoded or forged, and a copy of Valkey's data yields no usable session    |
+| `__Host-` cookie with `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/` and no `Domain` | Bound to this exact origin, out of reach of scripts and not sent on requests from other sites          |
+| 30 minutes idle, 8 hours at most, enforced by the server                                | A forgotten or stolen session expires on its own; the cookie carries no lifetime of its own            |
+| Sign-out deletes the session on the server                                              | A copied token stops working at once, not just the browser's cookie                                    |
+| A session cookie sent twice is rejected                                                 | Blocks cookie tossing, where a planted cookie pins the victim to the attacker's session                |
+| `403` for state-changing requests from another origin (`Origin`, then `Sec-Fetch-Site`) | A second CSRF barrier besides `SameSite`, applied to every route by default, sign-out included         |
+| Same `401` and the same Argon2id work for an unknown email                              | Sign-in does not reveal, by answer or by timing, which emails have an account                          |
+| Each session has a random public ID, unrelated to its token                             | The list can be shown and acted on without exposing anything that opens a session                      |
+| At most 10 sessions per user; a sign-in beyond that ends the oldest                     | Someone holding the password cannot pile up sessions                                                   |
+| An ID that is not the user's gets the same `404` as an unknown one                      | The API does not reveal which session IDs exist                                                        |
+| IP and User-Agent are kept only while the session lives (8 hours at most)               | Personal data with a clear purpose, account security, and the shortest retention that serves it (LGPD) |
+| Every attempt recorded in `login_events` (IP, User-Agent, outcome)                      | The input for rate limiting (Stage 6) and the risk engine (Stage 8)                                    |
 
 ### 🔑 Sign-up security
 
@@ -119,9 +123,9 @@ Most account takeovers do not break passwords: they **reuse passwords leaked fro
 ## 🧱 Architecture
 
 > [!IMPORTANT]
-> **Partly planned.** The diagram marks what is built so far: the API, its database schema and the local databases. Every other part shows the roadmap stage that delivers it.
+> **Partly planned.** The diagram marks what is built so far: the API, PostgreSQL and Valkey. Every other part shows the roadmap stage that delivers it.
 
-![Architecture of sentinel-auth: a React admin console calls the NestJS API, which stores accounts and login events in PostgreSQL, sessions and rate limits in Valkey, and asks a risk engine (rules plus an ML model) for a score. An LLM analyst summarizes incidents off the login path. The API and PostgreSQL are built; each other part shows the roadmap stage that delivers it.](assets/architecture.svg)
+![Architecture of sentinel-auth: a React admin console calls the NestJS API, which stores accounts and login events in PostgreSQL, sessions and rate limits in Valkey, and asks a risk engine (rules plus an ML model) for a score. An LLM analyst summarizes incidents off the login path. The API, PostgreSQL and Valkey are built; each other part shows the roadmap stage that delivers it.](assets/architecture.svg)
 
 Threat detection works in three layers:
 
@@ -135,20 +139,20 @@ Threat detection works in three layers:
 
 ## 📍 Roadmap
 
-| Stage | Scope                                                                                       | Status                                                                                                                  |
-| ----- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| 1     | Monorepo setup and repository hygiene                                                       | ✅ ([#2](https://github.com/ADSLustosa/sentinel-auth/pull/2), [#3](https://github.com/ADSLustosa/sentinel-auth/pull/3)) |
-| 2     | Docker Compose (PostgreSQL, Valkey), NestJS skeleton, health check, validated configuration | ✅ ([#8](https://github.com/ADSLustosa/sentinel-auth/pull/8))                                                           |
-| 3     | Database schema with Prisma                                                                 | ✅ ([#12](https://github.com/ADSLustosa/sentinel-auth/pull/12))                                                         |
-| 4     | Sign-up with Argon2id and breached password check (k-anonymity)                             | ✅ ([#19](https://github.com/ADSLustosa/sentinel-auth/pull/19))                                                         |
-| 5     | Sign-in, Valkey sessions, `__Host-` cookies, session listing and revocation                 | 5a sign-in and sessions ✅ ([#21](https://github.com/ADSLustosa/sentinel-auth/pull/21)); 5b listing and revocation next |
-| 6     | Distributed rate limiting and credential stuffing defense                                   | Planned                                                                                                                 |
-| 7     | MFA: TOTP with recovery codes, then passkeys (WebAuthn)                                     | Planned                                                                                                                 |
-| 8     | Risk engine v1: rules, risk score and step-up authentication                                | Planned                                                                                                                 |
-| 9     | Risk engine v2: ML anomaly model (ONNX) with evaluation metrics                             | Planned                                                                                                                 |
-| 10    | LLM incident analyst with prompt injection defenses                                         | Planned                                                                                                                 |
-| 11    | React security console                                                                      | Planned                                                                                                                 |
-| 12    | End-to-end tests, observability, changelog and `v1.0.0` release                             | Planned                                                                                                                 |
+| Stage | Scope                                                                                       | Status                                                                                                                      |
+| ----- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| 1     | Monorepo setup and repository hygiene                                                       | ✅ ([#2](https://github.com/ADSLustosa/sentinel-auth/pull/2), [#3](https://github.com/ADSLustosa/sentinel-auth/pull/3))     |
+| 2     | Docker Compose (PostgreSQL, Valkey), NestJS skeleton, health check, validated configuration | ✅ ([#8](https://github.com/ADSLustosa/sentinel-auth/pull/8))                                                               |
+| 3     | Database schema with Prisma                                                                 | ✅ ([#12](https://github.com/ADSLustosa/sentinel-auth/pull/12))                                                             |
+| 4     | Sign-up with Argon2id and breached password check (k-anonymity)                             | ✅ ([#19](https://github.com/ADSLustosa/sentinel-auth/pull/19))                                                             |
+| 5     | Sign-in, Valkey sessions, `__Host-` cookies, session listing and revocation                 | ✅ ([#21](https://github.com/ADSLustosa/sentinel-auth/pull/21), [#24](https://github.com/ADSLustosa/sentinel-auth/pull/24)) |
+| 6     | Distributed rate limiting and credential stuffing defense                                   | Planned                                                                                                                     |
+| 7     | MFA: TOTP with recovery codes, then passkeys (WebAuthn)                                     | Planned                                                                                                                     |
+| 8     | Risk engine v1: rules, risk score and step-up authentication                                | Planned                                                                                                                     |
+| 9     | Risk engine v2: ML anomaly model (ONNX) with evaluation metrics                             | Planned                                                                                                                     |
+| 10    | LLM incident analyst with prompt injection defenses                                         | Planned                                                                                                                     |
+| 11    | React security console                                                                      | Planned                                                                                                                     |
+| 12    | End-to-end tests, observability, changelog and `v1.0.0` release                             | Planned                                                                                                                     |
 
 ---
 
