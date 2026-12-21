@@ -11,10 +11,7 @@ export type IsBreached = (password: string) => Promise<boolean>;
 export const BREACH_CHECKER = Symbol("BREACH_CHECKER");
 
 export type SignUpOutcome =
-  | "accepted"
-  | "password_too_short"
-  | "password_too_long"
-  | "password_breached";
+  "accepted" | "password_too_short" | "password_too_long" | "password_breached";
 
 @Injectable()
 export class SignUpService {
