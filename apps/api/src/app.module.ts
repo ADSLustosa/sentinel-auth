@@ -1,6 +1,8 @@
 import { type DynamicModule, Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
 import { AuthController } from "./auth/auth.controller.ts";
 import { createBreachChecker } from "./auth/breached-password.ts";
+import { OriginGuard } from "./auth/origin.guard.ts";
 import { SignInService } from "./auth/sign-in.service.ts";
 import { BREACH_CHECKER, SignUpService } from "./auth/sign-up.service.ts";
 import { APP_CONFIG, type AppConfig } from "./config/config.ts";
@@ -34,6 +36,8 @@ export class AppModule {
           inject: [ValkeyService],
         },
         SignInService,
+        // Guard global: vale para toda rota, inclusive as que ainda virão.
+        { provide: APP_GUARD, useClass: OriginGuard },
       ],
     };
   }

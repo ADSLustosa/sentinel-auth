@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Sobe o build real da API (dist/), confere GET /health, o cadastro e o
-# desligamento gracioso.
+# Sobe o build real da API (dist/), confere GET /health, o cadastro, a
+# checagem de Origin e o desligamento gracioso.
 set -euo pipefail
 
 port="${SMOKE_PORT:-3999}"
@@ -40,9 +40,12 @@ if [[ "$ready" != "503" ]]; then
 fi
 echo "smoke: GET /health/ready 503 sem banco OK"
 
+# Argumentos depois do corpo vão direto para o curl (ex.: -H 'origin: ...').
 signup() {
-  curl -sS -H 'content-type: application/json' -d "$1" -w ' %{http_code}' \
-    "http://127.0.0.1:${port}/auth/sign-up"
+  local body="$1"
+  shift
+  curl -sS -H 'content-type: application/json' "$@" -d "$body" \
+    -w ' %{http_code}' "http://127.0.0.1:${port}/auth/sign-up"
 }
 
 # Senha curta: 400 sem rede nem banco. A resposta só existe se o Nest
@@ -53,6 +56,15 @@ if [[ "$short" != '{"error":"password_too_short"} 400' ]]; then
   exit 1
 fi
 echo "smoke: POST /auth/sign-up senha curta 400 OK"
+
+# POST de outra origem: 403 antes da rota. Prova que o guard global foi
+# registrado e recebeu a APP_ORIGIN no build.
+cross="$(signup '{"email":"smoke@example.com","password":"short"}' -H 'origin: https://evil.example')"
+if [[ "$cross" != '{"error":"cross_origin_request"} 403' ]]; then
+  echo "smoke: POST de outra origem respondeu '${cross}'" >&2
+  exit 1
+fi
+echo "smoke: POST de outra origem 403 OK"
 
 # Senha válida com a base de vazamentos inacessível: 503 (fail closed).
 # Prova a injeção do BREACH_CHECKER no build.
