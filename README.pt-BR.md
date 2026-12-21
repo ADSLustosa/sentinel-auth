@@ -60,22 +60,36 @@ A maioria das invasões de conta não quebra senhas: ela **reaproveita senhas va
 
 ## 🧭 O que já existe
 
-**Etapa 4: cadastro.** O `POST /auth/sign-up` só cria contas com senhas longas o bastante e ausentes das bases de vazamentos, guarda-as como hashes Argon2id e nunca revela quais e-mails já têm conta. Login e sessões começam na Etapa 5.
+**Etapa 5a: login e sessões.** O `POST /auth/sign-in` confere a senha sem revelar quais e-mails existem, registra cada tentativa e abre uma sessão no servidor, guardada no Valkey e entregue ao navegador num cookie `__Host-`. O `GET /auth/session` consulta essa sessão e o `POST /auth/sign-out` a encerra no servidor. Listar e revogar sessões vem a seguir, na Etapa 5b.
 
-| Área                 | O que está pronto                                                                                                                                                                                                                                                                                                   |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Monorepo             | npm workspaces (`apps/*`, `packages/*`, `tools/*`) com um único lockfile                                                                                                                                                                                                                                            |
-| TypeScript           | Configuração base estrita compartilhada por todos os workspaces; TypeScript 7 (compilador nativo)                                                                                                                                                                                                                   |
-| `apps/api`           | NestJS 12 sobre Fastify (ESM nativo): `GET /health` (liveness) e `GET /health/ready` (readiness: 503 quando o banco não responde, sem vazar detalhes), configuração validada com Zod na inicialização (`DATABASE_URL` obrigatória e nunca exibida), cabeçalhos de segurança em toda resposta, desligamento gracioso |
-| Cadastro             | `POST /auth/sign-up`; detalhes em [Segurança do cadastro](#-segurança-do-cadastro)                                                                                                                                                                                                                                  |
-| `packages/shared`    | Pacote isomórfico: o compilador **rejeita** qualquer API exclusiva do Node.js ou do navegador                                                                                                                                                                                                                       |
-| Infraestrutura local | Docker Compose com PostgreSQL 18 e Valkey 9: imagens fixadas pelo digest, portas só em `127.0.0.1`, health checks, as duas senhas montadas como secrets do Compose (fora da lista de processos e do `docker inspect`)                                                                                               |
-| Banco de dados       | Prisma ORM 7 (sem o query engine em Rust) com `users`, `password_credentials` e `login_events`; chaves UUIDv7 geradas pelo PostgreSQL 18; constraints `CHECK` que recusam e-mails não normalizados e qualquer valor que não seja um hash Argon2id; migrações SQL versionadas e revisadas                            |
-| Qualidade de código  | Biome como linter e formatador                                                                                                                                                                                                                                                                                      |
-| Testes               | Vitest, com os testes escritos antes do código; testes de integração num PostgreSQL 18 descartável, criado pelo Testcontainers e migrado como em produção; uma versão falsa e local da API Pwned Passwords, para nenhum teste sair para a internet; e um smoke test que sobe o build compilado                      |
-| Proteções locais     | Ganchos do pre-commit: varredura de segredos com gitleaks, detecção de chave privada, validação de JSON/YAML, Biome                                                                                                                                                                                                 |
-| CI                   | GitHub Actions: `Typecheck and lint` (com `npm audit --omit=dev`), `Secret scan` (histórico completo) e `Tests` (testes, build, smoke test e verificação dos visuais gerados)                                                                                                                                       |
-| Identidade visual    | `tools/brand`: banner e diagrama animados gerados a partir de tokens de design, em inglês e português, com suporte a movimento reduzido                                                                                                                                                                             |
+| Área                 | O que está pronto                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Monorepo             | npm workspaces (`apps/*`, `packages/*`, `tools/*`) com um único lockfile                                                                                                                                                                                                                                                                                            |
+| TypeScript           | Configuração base estrita compartilhada por todos os workspaces; TypeScript 7 (compilador nativo)                                                                                                                                                                                                                                                                   |
+| `apps/api`           | NestJS 12 sobre Fastify (ESM nativo): `GET /health` (liveness) e `GET /health/ready` (readiness: 503 quando o banco ou o Valkey não respondem, sem vazar detalhes), configuração validada com Zod na inicialização (`DATABASE_URL`, `VALKEY_URL` e `APP_ORIGIN` obrigatórias, URLs nunca exibidas), cabeçalhos de segurança em toda resposta, desligamento gracioso |
+| Login e sessões      | `POST /auth/sign-in`, `GET /auth/session`, `POST /auth/sign-out`; detalhes em [Segurança da sessão](#-segurança-da-sessão)                                                                                                                                                                                                                                          |
+| Cadastro             | `POST /auth/sign-up`; detalhes em [Segurança do cadastro](#-segurança-do-cadastro)                                                                                                                                                                                                                                                                                  |
+| `packages/shared`    | Pacote isomórfico: o compilador **rejeita** qualquer API exclusiva do Node.js ou do navegador                                                                                                                                                                                                                                                                       |
+| Infraestrutura local | Docker Compose com PostgreSQL 18 e Valkey 9: imagens fixadas pelo digest, portas só em `127.0.0.1`, health checks, as duas senhas montadas como secrets do Compose (fora da lista de processos e do `docker inspect`)                                                                                                                                               |
+| Banco de dados       | Prisma ORM 7 (sem o query engine em Rust) com `users`, `password_credentials` e `login_events`; chaves UUIDv7 geradas pelo PostgreSQL 18; constraints `CHECK` que recusam e-mails não normalizados e qualquer valor que não seja um hash Argon2id; migrações SQL versionadas e revisadas                                                                            |
+| Qualidade de código  | Biome como linter e formatador                                                                                                                                                                                                                                                                                                                                      |
+| Testes               | Vitest, com os testes escritos antes do código; testes de integração num PostgreSQL 18 e num Valkey 9 descartáveis, criados pelo Testcontainers, com o banco migrado como em produção; uma versão falsa e local da API Pwned Passwords, para nenhum teste sair para a internet; e um smoke test que sobe o build compilado                                          |
+| Proteções locais     | Ganchos do pre-commit: varredura de segredos com gitleaks, detecção de chave privada, validação de JSON/YAML, Biome                                                                                                                                                                                                                                                 |
+| CI                   | GitHub Actions: `Typecheck and lint` (com `npm audit --omit=dev`), `Secret scan` (histórico completo) e `Tests` (testes, build, smoke test e verificação dos visuais gerados)                                                                                                                                                                                       |
+| Identidade visual    | `tools/brand`: banner e diagrama animados gerados a partir de tokens de design, em inglês e português, com suporte a movimento reduzido                                                                                                                                                                                                                             |
+
+### 🍪 Segurança da sessão
+
+| Decisão                                                                                              | Por quê                                                                                                   |
+| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Token aleatório e opaco (32 bytes); o Valkey guarda só o SHA-256 dele                                | Não há nada no token para decodificar ou forjar, e uma cópia dos dados do Valkey não vira nenhuma sessão  |
+| Cookie `__Host-` com `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/` e sem `Domain`                | Preso a esta origem exata, fora do alcance de scripts e não enviado em requisições vindas de outros sites |
+| 30 minutos de inatividade e 8 horas no máximo, controlados pelo servidor                             | Uma sessão esquecida ou roubada expira sozinha; o cookie não tem prazo próprio                            |
+| O logout apaga a sessão no servidor                                                                  | Um token copiado para de funcionar na hora, e não só o cookie do navegador                                |
+| Cookie de sessão enviado duas vezes é recusado                                                       | Bloqueia o _cookie tossing_, em que um cookie plantado prende a vítima na sessão do atacante              |
+| `403` para requisições que alteram estado vindas de outra origem (`Origin`, depois `Sec-Fetch-Site`) | Uma segunda barreira contra CSRF além do `SameSite`, aplicada a toda rota por padrão, inclusive o logout  |
+| Mesmo `401` e o mesmo trabalho do Argon2id para um e-mail inexistente                                | O login não revela, nem pela resposta nem pelo tempo, quais e-mails têm conta                             |
+| Toda tentativa registrada em `login_events` (IP, User-Agent, resultado)                              | A matéria-prima do rate limit (Etapa 6) e do motor de risco (Etapa 8)                                     |
 
 ### 🔑 Segurança do cadastro
 
@@ -130,7 +144,7 @@ A detecção de ameaças funciona em três camadas:
 | 2     | Docker Compose (PostgreSQL, Valkey), esqueleto do NestJS, health check, configuração validada | ✅ ([#8](https://github.com/ADSLustosa/sentinel-auth/pull/8))                                                           |
 | 3     | Schema do banco com Prisma                                                                    | ✅ ([#12](https://github.com/ADSLustosa/sentinel-auth/pull/12))                                                         |
 | 4     | Cadastro com Argon2id e verificação de senha vazada (_k-anonymity_)                           | ✅ ([#19](https://github.com/ADSLustosa/sentinel-auth/pull/19))                                                         |
-| 5     | Login, sessões no Valkey, cookies `__Host-`, listagem e revogação de sessões                  | Planejado                                                                                                               |
+| 5     | Login, sessões no Valkey, cookies `__Host-`, listagem e revogação de sessões                  | 5a login e sessões ✅ ([#21](https://github.com/ADSLustosa/sentinel-auth/pull/21)); 5b listagem e revogação a seguir    |
 | 6     | Rate limit distribuído e defesa contra _credential stuffing_                                  | Planejado                                                                                                               |
 | 7     | MFA: TOTP com códigos de recuperação, depois passkeys (WebAuthn)                              | Planejado                                                                                                               |
 | 8     | Motor de risco v1: regras, nota de risco e autenticação _step-up_                             | Planejado                                                                                                               |
@@ -157,29 +171,31 @@ pre-commit install # varredura de segredos e verificações antes de cada commit
 
 ```bash
 cp .env.example .env && chmod 600 .env   # segredos locais, ignorados pelo Git
-# senhas aleatórias; a do banco também vai para a DATABASE_URL
+# senhas aleatórias, cada uma gravada na sua variável e na sua URL
 pg_password="$(openssl rand -hex 24)"
+valkey_password="$(openssl rand -hex 24)"
 sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=${pg_password}/" .env
-sed -i "s/change-me@/${pg_password}@/" .env
-sed -i "s/^VALKEY_PASSWORD=.*/VALKEY_PASSWORD=$(openssl rand -hex 24)/" .env
-unset pg_password
+sed -i "/^DATABASE_URL=/s/:change-me@/:${pg_password}@/" .env
+sed -i "s/^VALKEY_PASSWORD=.*/VALKEY_PASSWORD=${valkey_password}/" .env
+sed -i "/^VALKEY_URL=/s/:change-me@/:${valkey_password}@/" .env
+unset pg_password valkey_password
 docker compose up -d --wait              # PostgreSQL e Valkey, só em 127.0.0.1
 npm run db:migrate --workspace apps/api  # aplica as migrações do banco
 npm run build --workspace apps/api
 npm start --workspace apps/api           # http://127.0.0.1:3000/health/ready
 ```
 
-As portas 5432 ou 6379 já estão em uso? Defina `POSTGRES_PORT` e `VALKEY_PORT` no `.env`, e a mesma porta do PostgreSQL na `DATABASE_URL`.
+As portas 5432 ou 6379 já estão em uso? Defina `POSTGRES_PORT` e `VALKEY_PORT` no `.env`, e as mesmas portas na `DATABASE_URL` e na `VALKEY_URL`. A `APP_ORIGIN` é a origem do front-end autorizado a mandar requisições que alteram estado (por padrão, o servidor de desenvolvimento do Vite).
 
-| Comando                                   | O que faz                                                                             |
-| ----------------------------------------- | ------------------------------------------------------------------------------------- |
-| `npm run typecheck`                       | Verifica os tipos de todos os workspaces                                              |
-| `npm run lint`                            | Verifica lint e formatação (somente leitura)                                          |
-| `npm run lint:fix`                        | Aplica as correções seguras de lint e formatação                                      |
-| `npm test`                                | Roda os testes de todos os workspaces (com o Docker rodando)                          |
-| `npm run smoke:api`                       | Sobe a API compilada e confere os health checks, o cadastro e o desligamento gracioso |
-| `npm run db:migrate --workspace apps/api` | Aplica as migrações do banco (`prisma migrate deploy`)                                |
-| `npm run brand`                           | Regenera os visuais do README em `assets/`                                            |
+| Comando                                   | O que faz                                                                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run typecheck`                       | Verifica os tipos de todos os workspaces                                                                                        |
+| `npm run lint`                            | Verifica lint e formatação (somente leitura)                                                                                    |
+| `npm run lint:fix`                        | Aplica as correções seguras de lint e formatação                                                                                |
+| `npm test`                                | Roda os testes de todos os workspaces (com o Docker rodando)                                                                    |
+| `npm run smoke:api`                       | Sobe a API compilada e confere os health checks, o cadastro, a checagem de Origin, as rotas de sessão e o desligamento gracioso |
+| `npm run db:migrate --workspace apps/api` | Aplica as migrações do banco (`prisma migrate deploy`)                                                                          |
+| `npm run brand`                           | Regenera os visuais do README em `assets/`                                                                                      |
 
 ---
 
