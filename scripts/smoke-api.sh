@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sobe o build real da API (dist/), confere GET /health, o cadastro, a
-# checagem de Origin e o desligamento gracioso.
+# checagem de Origin, as rotas de sessão e o desligamento gracioso.
 set -euo pipefail
 
 port="${SMOKE_PORT:-3999}"
@@ -74,6 +74,26 @@ if [[ "$down" != '{"error":"breach_check_unavailable"} 503' ]]; then
   exit 1
 fi
 echo "smoke: POST /auth/sign-up 503 sem a base de vazamentos OK"
+
+# Sem cookie, a sessão é 401 sem consultar o Valkey. A rota só responde se o
+# Nest injetou o SessionStore (fábrica do AppModule) no build.
+session="$(curl -sS -w ' %{http_code}' "http://127.0.0.1:${port}/auth/session")"
+if [[ "$session" != '{"error":"unauthenticated"} 401' ]]; then
+  echo "smoke: GET /auth/session sem cookie respondeu '${session}'" >&2
+  exit 1
+fi
+echo "smoke: GET /auth/session sem cookie 401 OK"
+
+# Logout sem sessão: 204 e o cookie apagado, com todos os atributos.
+headers="$(curl -sS -o /dev/null -D - -X POST "http://127.0.0.1:${port}/auth/sign-out" | tr -d '\r')"
+status_line="$(head -n 1 <<<"$headers")"
+cookie="$(grep -i '^set-cookie:' <<<"$headers" || true)"
+expected='__Host-session=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0'
+if [[ "$status_line" != *" 204"* || "${cookie#*: }" != "$expected" ]]; then
+  echo "smoke: POST /auth/sign-out respondeu '${status_line}' / '${cookie}'" >&2
+  exit 1
+fi
+echo "smoke: POST /auth/sign-out 204 com o cookie apagado OK"
 
 kill -TERM "$pid"
 for _ in $(seq 1 50); do
