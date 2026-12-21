@@ -1,10 +1,15 @@
 import { type DynamicModule, Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
 import { AuthController } from "./auth/auth.controller.ts";
 import { createBreachChecker } from "./auth/breached-password.ts";
+import { OriginGuard } from "./auth/origin.guard.ts";
+import { SignInService } from "./auth/sign-in.service.ts";
 import { BREACH_CHECKER, SignUpService } from "./auth/sign-up.service.ts";
 import { APP_CONFIG, type AppConfig } from "./config/config.ts";
 import { PrismaService } from "./database/prisma.service.ts";
 import { HealthController } from "./health/health.controller.ts";
+import { SessionStore } from "./sessions/session-store.ts";
+import { ValkeyService } from "./sessions/valkey.service.ts";
 
 @Module({})
 export class AppModule {
@@ -16,6 +21,7 @@ export class AppModule {
       providers: [
         { provide: APP_CONFIG, useValue: config },
         PrismaService,
+        ValkeyService,
         {
           provide: BREACH_CHECKER,
           useValue: createBreachChecker({
@@ -23,6 +29,15 @@ export class AppModule {
           }),
         },
         SignUpService,
+        // SessionStore não conhece o Nest: a fábrica entrega o cliente Valkey.
+        {
+          provide: SessionStore,
+          useFactory: (valkey: ValkeyService) => new SessionStore(valkey),
+          inject: [ValkeyService],
+        },
+        SignInService,
+        // Guard global: vale para toda rota, inclusive as que ainda virão.
+        { provide: APP_GUARD, useClass: OriginGuard },
       ],
     };
   }

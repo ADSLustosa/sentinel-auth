@@ -6,8 +6,8 @@ import { loadConfig } from "../../src/config/config.ts";
 export const unreachableDatabaseUrl = "postgresql://test:test@127.0.0.1:1/test";
 
 /**
- * Por padrão a consulta de senhas vazadas também aponta para a porta 1:
- * nenhum teste chega à API real pela internet sem pedir.
+ * Por padrão o Valkey e a consulta de senhas vazadas também apontam para a
+ * porta 1: nenhum teste depende deles nem chega à internet sem pedir.
  */
 export async function startTestApp(
   databaseUrl = unreachableDatabaseUrl,
@@ -15,6 +15,8 @@ export async function startTestApp(
 ): Promise<NestFastifyApplication> {
   const config = loadConfig({
     DATABASE_URL: databaseUrl,
+    VALKEY_URL: "redis://127.0.0.1:1",
+    APP_ORIGIN: "http://localhost:5173",
     PWNED_PASSWORDS_URL: "http://127.0.0.1:1",
     ...env,
   });
