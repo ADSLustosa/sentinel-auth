@@ -16,6 +16,7 @@ export async function startTestApp(
   const config = loadConfig({
     DATABASE_URL: databaseUrl,
     VALKEY_URL: "redis://127.0.0.1:1",
+    APP_ORIGIN: "http://localhost:5173",
     PWNED_PASSWORDS_URL: "http://127.0.0.1:1",
     ...env,
   });
