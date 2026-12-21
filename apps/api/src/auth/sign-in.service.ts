@@ -62,6 +62,11 @@ export class SignInService implements OnModuleInit {
       },
     });
 
-    return valid && user ? this.sessions.create(user.id) : undefined;
+    return valid && user
+      ? this.sessions.create(user.id, {
+          ipAddress: client.ipAddress,
+          userAgent: client.userAgent ?? null,
+        })
+      : undefined;
   }
 }

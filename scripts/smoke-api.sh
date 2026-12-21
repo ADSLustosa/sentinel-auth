@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Sobe o build real da API (dist/), confere GET /health, o cadastro, a
-# checagem de Origin, as rotas de sessão e o desligamento gracioso.
+# checagem de Origin, as rotas de sessão (inclusive listar e revogar) e o
+# desligamento gracioso.
 set -euo pipefail
 
 port="${SMOKE_PORT:-3999}"
@@ -83,6 +84,18 @@ if [[ "$session" != '{"error":"unauthenticated"} 401' ]]; then
   exit 1
 fi
 echo "smoke: GET /auth/session sem cookie 401 OK"
+
+# Listar e revogar sessões também exigem uma sessão: prova as rotas no build.
+for route in "GET /auth/sessions" "DELETE /auth/sessions"; do
+  method="${route%% *}"
+  path="${route#* }"
+  answer="$(curl -sS -X "$method" -w ' %{http_code}' "http://127.0.0.1:${port}${path}")"
+  if [[ "$answer" != '{"error":"unauthenticated"} 401' ]]; then
+    echo "smoke: ${route} sem cookie respondeu '${answer}'" >&2
+    exit 1
+  fi
+  echo "smoke: ${route} sem cookie 401 OK"
+done
 
 # Logout sem sessão: 204 e o cookie apagado, com todos os atributos.
 headers="$(curl -sS -o /dev/null -D - -X POST "http://127.0.0.1:${port}/auth/sign-out" | tr -d '\r')"
