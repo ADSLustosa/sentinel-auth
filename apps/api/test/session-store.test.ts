@@ -161,4 +161,66 @@ describe("SessionStore with Valkey 9", () => {
     await expect(store.resolve(token)).resolves.toBeUndefined();
     expect(await valkey.keys("session:*")).toHaveLength(0);
   });
+
+  const indexOf = (userId: string) => `user-sessions:${userId}`;
+
+  it("lists a user's sessions, newest first, and no one else's", async () => {
+    let clock = 1_000;
+    const store = new SessionStore(valkey, timeouts, () => clock);
+    const older = await store.create("user-1", client);
+    clock = 2_000;
+    const newer = await store.create("user-1", client);
+    await store.create("user-2", client);
+
+    const ids = (await store.list("user-1")).map((session) => session.id);
+
+    expect(ids).toEqual([
+      (await store.resolve(newer))?.id,
+      (await store.resolve(older))?.id,
+    ]);
+  });
+
+  it("drops expired sessions from the list and from the index", async () => {
+    const store = new SessionStore(valkey, { ...timeouts, idleSeconds: 1 });
+    await store.create("user-1", client);
+
+    await sleep(1_500);
+
+    await expect(store.list("user-1")).resolves.toEqual([]);
+    expect(await valkey.hlen(indexOf("user-1"))).toBe(0);
+  });
+
+  it("removes a destroyed session from the index", async () => {
+    const store = new SessionStore(valkey, timeouts);
+    const token = await store.create("user-1", client);
+
+    await store.destroy(token);
+
+    await expect(store.list("user-1")).resolves.toEqual([]);
+    expect(await valkey.hlen(indexOf("user-1"))).toBe(0);
+  });
+
+  it("keeps at most 10 sessions per user, revoking the oldest", async () => {
+    let clock = 0;
+    const store = new SessionStore(valkey, timeouts, () => clock);
+    const tokens: string[] = [];
+    for (let i = 0; i < 11; i++) {
+      clock = i * 1_000;
+      tokens.push(await store.create("user-1", client));
+    }
+
+    expect(await store.list("user-1")).toHaveLength(10);
+    await expect(store.resolve(tokens[0] ?? "")).resolves.toBeUndefined();
+    await expect(store.resolve(tokens[1] ?? "")).resolves.toBeDefined();
+  });
+
+  it("never keeps the index longer than a session can live", async () => {
+    const store = new SessionStore(valkey, timeouts);
+
+    await store.create("user-1", client);
+
+    const ttl = await valkey.ttl(indexOf("user-1"));
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(timeouts.absoluteSeconds);
+  });
 });
