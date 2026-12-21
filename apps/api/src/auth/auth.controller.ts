@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Get,
   HttpCode,
   Logger,
   Post,
@@ -11,8 +12,14 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { z } from "zod";
+import { SessionStore } from "../sessions/session-store.ts";
 import { BreachCheckUnavailableError } from "./breached-password.ts";
-import { sessionCookie } from "./cookies.ts";
+import {
+  clearedSessionCookie,
+  readCookie,
+  SESSION_COOKIE,
+  sessionCookie,
+} from "./cookies.ts";
 import { SignInService } from "./sign-in.service.ts";
 import { type SignUpOutcome, SignUpService } from "./sign-up.service.ts";
 
@@ -23,10 +30,13 @@ const credentialsBody = z.object({
   password: z.string(),
 });
 
-// Só o que o login usa da requisição e da resposta do Fastify.
+// Só o que estas rotas usam da requisição e da resposta do Fastify.
 interface ClientRequest {
   readonly ip: string;
-  readonly headers: { readonly "user-agent"?: string };
+  readonly headers: {
+    readonly "user-agent"?: string;
+    readonly cookie?: string;
+  };
 }
 
 interface HeaderReply {
@@ -40,6 +50,7 @@ export class AuthController {
   constructor(
     private readonly signUpService: SignUpService,
     private readonly signInService: SignInService,
+    private readonly sessions: SessionStore,
   ) {}
 
   @Post("sign-up")
@@ -98,5 +109,40 @@ export class AuthController {
       throw new UnauthorizedException({ error: "invalid_credentials" });
     }
     reply.header("set-cookie", sessionCookie(token));
+  }
+
+  @Get("session")
+  async session(
+    @Req() request: ClientRequest,
+    @Res({ passthrough: true }) reply: HeaderReply,
+  ): Promise<{ userId: string }> {
+    const token = readCookie(request.headers.cookie, SESSION_COOKIE);
+    // resolve() também renova o prazo de inatividade.
+    const session =
+      token === undefined ? undefined : await this.sessions.resolve(token);
+    if (session === undefined) {
+      // Um cookie que não vale mais (expirado, revogado, plantado ou repetido)
+      // é apagado do navegador, para ele parar de mandá-lo.
+      if (request.headers.cookie?.includes(`${SESSION_COOKIE}=`)) {
+        reply.header("set-cookie", clearedSessionCookie());
+      }
+      throw new UnauthorizedException({ error: "unauthenticated" });
+    }
+    return { userId: session.userId };
+  }
+
+  @Post("sign-out")
+  @HttpCode(204)
+  async signOut(
+    @Req() request: ClientRequest,
+    @Res({ passthrough: true }) reply: HeaderReply,
+  ): Promise<void> {
+    const token = readCookie(request.headers.cookie, SESSION_COOKIE);
+    if (token !== undefined) {
+      // Apagar só o cookie não basta: uma cópia do token continuaria valendo.
+      await this.sessions.destroy(token);
+    }
+    // Sempre 204 com o cookie apagado: sair duas vezes não é erro.
+    reply.header("set-cookie", clearedSessionCookie());
   }
 }
