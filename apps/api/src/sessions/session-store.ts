@@ -15,11 +15,22 @@ export const defaultTimeouts: SessionTimeouts = {
 };
 
 const sessionSchema = z.object({
+  // ID público: aparece na lista de sessões; não tem relação com o token.
+  id: z.string(),
   userId: z.string(),
   createdAt: z.number(),
+  lastSeenAt: z.number(),
+  ipAddress: z.string(),
+  userAgent: z.string().nullable(),
 });
 
 export type Session = z.infer<typeof sessionSchema>;
+
+/** De onde veio o login que abriu a sessão. */
+export interface SessionClient {
+  readonly ipAddress: string;
+  readonly userAgent: string | null;
+}
 
 // 32 bytes aleatórios em base64url: sempre 43 caracteres.
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -36,9 +47,17 @@ export class SessionStore {
   ) {}
 
   /** Cria uma sessão e devolve o token, que só o navegador vai guardar. */
-  async create(userId: string): Promise<string> {
+  async create(userId: string, client: SessionClient): Promise<string> {
     const token = randomBytes(32).toString("base64url");
-    const session: Session = { userId, createdAt: this.now() };
+    const now = this.now();
+    const session: Session = {
+      id: randomBytes(16).toString("base64url"),
+      userId,
+      createdAt: now,
+      lastSeenAt: now,
+      ipAddress: client.ipAddress,
+      userAgent: client.userAgent,
+    };
     // SET com EX é um comando só: a sessão nunca existe sem prazo.
     await this.valkey.set(
       keyFor(token),
@@ -50,8 +69,9 @@ export class SessionStore {
   }
 
   /**
-   * Devolve a sessão do token e renova o prazo de inatividade, sem passar do
-   * limite total. Token malformado, desconhecido ou expirado: undefined.
+   * Devolve a sessão do token, registra o uso e renova o prazo de inatividade,
+   * sem passar do limite total. Token malformado, desconhecido ou expirado:
+   * undefined.
    */
   async resolve(token: string): Promise<Session | undefined> {
     if (!TOKEN.test(token)) {
@@ -67,17 +87,22 @@ export class SessionStore {
       return undefined;
     }
 
+    const now = this.now();
     const remainingMs =
-      parsed.data.createdAt + this.timeouts.absoluteSeconds * 1000 - this.now();
+      parsed.data.createdAt + this.timeouts.absoluteSeconds * 1000 - now;
     if (remainingMs <= 0) {
       await this.valkey.del(key);
       return undefined;
     }
-    await this.valkey.expire(
+    const session: Session = { ...parsed.data, lastSeenAt: now };
+    // Um SET com EX grava o último uso e o novo prazo no mesmo comando.
+    await this.valkey.set(
       key,
+      JSON.stringify(session),
+      "EX",
       Math.min(this.timeouts.idleSeconds, Math.ceil(remainingMs / 1000)),
     );
-    return parsed.data;
+    return session;
   }
 
   /** Encerra a sessão no servidor: o token deixa de valer em qualquer lugar. */
