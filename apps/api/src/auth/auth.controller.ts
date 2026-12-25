@@ -18,7 +18,7 @@ import {
 } from "@nestjs/common";
 import { z } from "zod";
 import { RateLimitUnavailableError } from "../rate-limit/sliding-window.ts";
-import { type Session, SessionStore } from "../sessions/session-store.ts";
+import { SessionStore } from "../sessions/session-store.ts";
 import { BreachCheckUnavailableError } from "./breached-password.ts";
 import {
   clearedSessionCookie,
@@ -26,6 +26,12 @@ import {
   SESSION_COOKIE,
   sessionCookie,
 } from "./cookies.ts";
+import {
+  type ClientRequest,
+  type HeaderReply,
+  requireSession,
+  userAgentOf,
+} from "./require-session.ts";
 import { type SignInResult, SignInService } from "./sign-in.service.ts";
 import { type SignUpOutcome, SignUpService } from "./sign-up.service.ts";
 
@@ -35,19 +41,6 @@ const credentialsBody = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
   password: z.string(),
 });
-
-// Só o que estas rotas usam da requisição e da resposta do Fastify.
-interface ClientRequest {
-  readonly ip: string;
-  readonly headers: {
-    readonly "user-agent"?: string;
-    readonly cookie?: string;
-  };
-}
-
-interface HeaderReply {
-  header(name: string, value: string): unknown;
-}
 
 // ID público de sessão: 16 bytes em base64url.
 const SESSION_ID = /^[A-Za-z0-9_-]{22}$/;
@@ -122,8 +115,7 @@ export class AuthController {
         parsed.data.password,
         {
           ipAddress: request.ip,
-          // A coluna aceita até 512 caracteres; o cabeçalho pode ser maior.
-          userAgent: request.headers["user-agent"]?.slice(0, 512),
+          userAgent: userAgentOf(request),
         },
       );
     } catch (error) {
@@ -156,7 +148,7 @@ export class AuthController {
     @Req() request: ClientRequest,
     @Res({ passthrough: true }) reply: HeaderReply,
   ): Promise<{ userId: string }> {
-    const session = await this.requireSession(request, reply);
+    const session = await requireSession(this.sessions, request, reply);
     return { userId: session.userId };
   }
 
@@ -165,7 +157,7 @@ export class AuthController {
     @Req() request: ClientRequest,
     @Res({ passthrough: true }) reply: HeaderReply,
   ): Promise<{ sessions: ListedSession[] }> {
-    const current = await this.requireSession(request, reply);
+    const current = await requireSession(this.sessions, request, reply);
     const sessions = await this.sessions.list(current.userId);
     return {
       sessions: sessions.map((session) => ({
@@ -186,7 +178,7 @@ export class AuthController {
     @Req() request: ClientRequest,
     @Res({ passthrough: true }) reply: HeaderReply,
   ): Promise<void> {
-    const current = await this.requireSession(request, reply);
+    const current = await requireSession(this.sessions, request, reply);
     // ID de outro usuário, inexistente ou malformado: a mesma resposta, para
     // não revelar quais IDs existem.
     if (
@@ -207,12 +199,8 @@ export class AuthController {
     @Req() request: ClientRequest,
     @Res({ passthrough: true }) reply: HeaderReply,
   ): Promise<void> {
-    const current = await this.requireSession(request, reply);
-    for (const session of await this.sessions.list(current.userId)) {
-      if (session.id !== current.id) {
-        await this.sessions.revoke(current.userId, session.id);
-      }
-    }
+    const current = await requireSession(this.sessions, request, reply);
+    await this.sessions.revokeOthers(current.userId, current.id);
   }
 
   @Post("sign-out")
@@ -228,26 +216,5 @@ export class AuthController {
     }
     // Sempre 204 com o cookie apagado: sair duas vezes não é erro.
     reply.header("set-cookie", clearedSessionCookie());
-  }
-
-  /**
-   * A sessão do cookie, com o uso registrado, ou 401. Um cookie que não vale
-   * mais (expirado, revogado, plantado ou repetido) é apagado do navegador,
-   * para ele parar de mandá-lo.
-   */
-  private async requireSession(
-    request: ClientRequest,
-    reply: HeaderReply,
-  ): Promise<Session> {
-    const token = readCookie(request.headers.cookie, SESSION_COOKIE);
-    const session =
-      token === undefined ? undefined : await this.sessions.resolve(token);
-    if (session === undefined) {
-      if (request.headers.cookie?.includes(`${SESSION_COOKIE}=`)) {
-        reply.header("set-cookie", clearedSessionCookie());
-      }
-      throw new UnauthorizedException({ error: "unauthenticated" });
-    }
-    return session;
   }
 }

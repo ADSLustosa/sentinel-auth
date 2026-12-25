@@ -185,6 +185,19 @@ export class SessionStore {
     await this.valkey.hdel(index, id);
     return true;
   }
+
+  /**
+   * Encerra todas as sessões do usuário, menos a indicada (a atual). Usado
+   * quando a segurança da conta muda: um invasor com outra sessão aberta perde
+   * o acesso.
+   */
+  async revokeOthers(userId: string, keepId: string | null): Promise<void> {
+    for (const session of await this.list(userId)) {
+      if (session.id !== keepId) {
+        await this.revoke(userId, session.id);
+      }
+    }
+  }
 }
 
 function parseSession(raw: string | null): Session | undefined {

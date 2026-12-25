@@ -46,6 +46,21 @@ export const configSchema = z.object({
     })
     .transform((value) => value.replace(/\/+$/, ""))
     .default("https://api.pwnedpasswords.com"),
+  // Chave AES-256 (32 bytes em base64) que cifra os segredos TOTP no banco.
+  // Sem padrão: gere com `openssl rand -base64 32` e guarde fora do banco.
+  MFA_ENCRYPTION_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/, { message: "must be base64" })
+    .transform((value) => Buffer.from(value, "base64"))
+    .refine((key) => key.length === 32, { message: "must decode to 32 bytes" }),
+  // Nome que o app autenticador mostra ao lado da conta. Sem ":" (separador
+  // do rótulo no otpauth URI).
+  MFA_ISSUER: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[^:]+$/, { message: "must not contain a colon" })
+    .default("sentinel-auth"),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;
