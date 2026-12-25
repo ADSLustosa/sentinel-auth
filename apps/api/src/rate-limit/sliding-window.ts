@@ -7,6 +7,11 @@ export interface WindowRule {
   readonly windowSeconds: number;
 }
 
+/** O Valkey não respondeu: sem os contadores, o limite não pode ser conferido. */
+export class RateLimitUnavailableError extends Error {
+  override readonly name = "RateLimitUnavailableError";
+}
+
 export interface LimitDecision {
   readonly allowed: boolean;
   /** Segundos até a próxima tentativa caber; 0 quando já cabe. */
@@ -87,8 +92,9 @@ export class SlidingWindowLimiter {
     rule: WindowRule,
     mode: Mode,
   ): Promise<LimitDecision> {
-    const reply = replySchema.parse(
-      await this.valkey.eval(
+    let raw: unknown;
+    try {
+      raw = await this.valkey.eval(
         SCRIPT,
         1,
         `rate:${key}`,
@@ -96,8 +102,15 @@ export class SlidingWindowLimiter {
         rule.windowSeconds * 1000,
         rule.limit,
         mode,
-      ),
-    );
+      );
+    } catch (error) {
+      // Um erro com nome próprio: quem chama decide o que fazer (o login
+      // responde 503), sem confundir com um bug qualquer (500).
+      throw new RateLimitUnavailableError("Rate limit check failed", {
+        cause: error,
+      });
+    }
+    const reply = replySchema.parse(raw);
     return {
       allowed: reply[0] === 1,
       retryAfterSeconds: Math.ceil(reply[1] / 1000),

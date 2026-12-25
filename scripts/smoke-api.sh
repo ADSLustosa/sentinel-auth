@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sobe o build real da API (dist/), confere GET /health, o cadastro, a
-# checagem de Origin, as rotas de sessão (inclusive listar e revogar) e o
-# desligamento gracioso.
+# checagem de Origin, o login sem Valkey, as rotas de sessão (inclusive listar
+# e revogar) e o desligamento gracioso.
 set -euo pipefail
 
 port="${SMOKE_PORT:-3999}"
@@ -75,6 +75,17 @@ if [[ "$down" != '{"error":"breach_check_unavailable"} 503' ]]; then
   exit 1
 fi
 echo "smoke: POST /auth/sign-up 503 sem a base de vazamentos OK"
+
+# Sem Valkey, o login é 503: o limite de tentativas nunca é pulado (fail
+# closed). Prova a injeção do SlidingWindowLimiter (fábrica) no build.
+limited="$(curl -sS -H 'content-type: application/json' \
+  -d '{"email":"smoke@example.com","password":"fake_password-fake_password-"}' \
+  -w ' %{http_code}' "http://127.0.0.1:${port}/auth/sign-in")"
+if [[ "$limited" != '{"error":"rate_limit_unavailable"} 503' ]]; then
+  echo "smoke: login sem Valkey respondeu '${limited}'" >&2
+  exit 1
+fi
+echo "smoke: POST /auth/sign-in 503 sem Valkey OK"
 
 # Sem cookie, a sessão é 401 sem consultar o Valkey. A rota só responde se o
 # Nest injetou o SessionStore (fábrica do AppModule) no build.
