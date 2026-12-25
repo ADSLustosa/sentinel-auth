@@ -12,8 +12,17 @@ datasource db {
   provider = "postgresql"
 }
 
+enum UserRole {
+  USER
+  /// Acesso ao painel de segurança; exige segundo fator (Etapa 10).
+  ADMIN
+
+  @@map("user_role")
+}
+
 model User {
   id                 String              @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  role               UserRole            @default(USER)
   /// E-mail normalizado em minúsculas; a migração garante isso com um CHECK.
   email              String              @unique @db.VarChar(254)
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -23,6 +32,7 @@ model User {
   recoveryCodes      RecoveryCode[]
   passkeys           WebauthnCredential[]
   knownDevices       KnownDevice[]
+  incidents          Incident[]
   loginEvents        LoginEvent[]
 
   @@map("users")
@@ -137,4 +147,51 @@ model LoginEvent {
   @@index([ipAddress, createdAt])
   @@index([userId, outcome, createdAt])
   @@map("login_events")
+}
+
+enum IncidentKind {
+  /// Login com senha certa bloqueado pelo motor de risco.
+  RISK_BLOCK
+  /// Login que pediu step-up.
+  RISK_STEP_UP
+  /// Códigos de segundo fator errados.
+  MFA_FAILURES
+
+  @@map("incident_kind")
+}
+
+enum IncidentSeverity {
+  LOW
+  MEDIUM
+  HIGH
+
+  @@map("incident_severity")
+}
+
+enum IncidentStatus {
+  OPEN
+  RESOLVED
+
+  @@map("incident_status")
+}
+
+/// Um grupo de eventos suspeitos da mesma conta e do mesmo tipo em 24 horas.
+model Incident {
+  id           String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId       String?          @map("user_id") @db.Uuid
+  kind         IncidentKind
+  severity     IncidentSeverity
+  status       IncidentStatus   @default(OPEN)
+  eventCount   Int              @default(1) @map("event_count")
+  firstSeen    DateTime         @default(now()) @map("first_seen") @db.Timestamptz(3)
+  lastSeen     DateTime         @default(now()) @map("last_seen") @db.Timestamptz(3)
+  /// Análise do LLM, já validada (JSON com resumo, causa provável e ações).
+  summary      Json?
+  summarizedAt DateTime?        @map("summarized_at") @db.Timestamptz(3)
+  resolvedAt   DateTime?        @map("resolved_at") @db.Timestamptz(3)
+  user         User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, lastSeen])
+  @@index([userId, kind, status])
+  @@map("incidents")
 }

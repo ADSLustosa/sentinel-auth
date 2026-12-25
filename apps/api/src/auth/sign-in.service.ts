@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import { PrismaService } from "../database/prisma.service.ts";
+import { IncidentService } from "../incidents/incident.service.ts";
 import { MfaService } from "../mfa/mfa.service.ts";
 import { MfaChallengeStore } from "../mfa/mfa-challenge-store.ts";
 import {
@@ -80,6 +81,7 @@ export class SignInService implements OnModuleInit {
     private readonly mfa: MfaService,
     private readonly challenges: MfaChallengeStore,
     private readonly risk: RiskService,
+    private readonly incidents: IncidentService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -155,11 +157,15 @@ export class SignInService implements OnModuleInit {
       // Mesma resposta de uma senha errada: o bloqueio não confirma a senha.
       await this.recordAttempt(user.id, client, "BLOCKED", assessment);
       await this.limiter.add(account, PER_ACCOUNT_FAILURES);
+      await this.incidents.record(user.id, "RISK_BLOCK");
       return { kind: "invalid" };
     }
     // Conta com MFA: a sessão só abre depois do código, qualquer que seja o
     // risco. Sem MFA, um pedido de step-up não tem como ser atendido: o login
     // passa, mas o motivo fica registrado para o painel de segurança.
+    if (assessment.decision === "STEP_UP") {
+      await this.incidents.record(user.id, "RISK_STEP_UP");
+    }
     if (await this.mfa.isEnabled(user.id)) {
       await this.recordAttempt(user.id, client, "MFA_PENDING", assessment);
       return {
@@ -198,6 +204,7 @@ export class SignInService implements OnModuleInit {
     }
     if (result.kind === "invalid") {
       await this.recordAttempt(userId, client, "MFA_FAILED");
+      await this.incidents.record(userId, "MFA_FAILURES");
       return { kind: "invalid" };
     }
     // Duas requisições com o mesmo desafio: só a primeira abre sessão.
