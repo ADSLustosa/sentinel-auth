@@ -58,3 +58,17 @@ export function mfaChallengeCookie(
 export function clearedMfaCookie(): string {
   return `${MFA_COOKIE}=; ${ATTRIBUTES}; Max-Age=0`;
 }
+
+/** Cookie do desafio de login com passkey: vive só os 5 minutos do desafio. */
+export const WEBAUTHN_COOKIE = "__Host-webauthn";
+
+export function webauthnCookie(token: string, maxAgeSeconds: number): string {
+  if (!TOKEN.test(token)) {
+    throw new Error("Challenge token must be base64url");
+  }
+  return `${WEBAUTHN_COOKIE}=${token}; ${ATTRIBUTES}; Max-Age=${maxAgeSeconds}`;
+}
+
+export function clearedWebauthnCookie(): string {
+  return `${WEBAUTHN_COOKIE}=; ${ATTRIBUTES}; Max-Age=0`;
+}

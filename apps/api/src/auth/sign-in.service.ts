@@ -187,6 +187,34 @@ export class SignInService implements OnModuleInit {
     return { kind: "signed-in", token };
   }
 
+  /**
+   * Login com passkey: o limite por IP vale aqui também, e a tentativa fica
+   * registrada como qualquer outra. `verify` confere a assinatura e devolve o
+   * dono da passkey, ou null.
+   */
+  async signInWithPasskey(
+    verify: () => Promise<string | null>,
+    client: SignInClient,
+  ): Promise<SignInResult> {
+    const byIp = await this.limiter.consume(
+      `sign-in:ip:${client.ipAddress}`,
+      PER_IP,
+    );
+    if (!byIp.allowed) {
+      return this.limited(byIp.retryAfterSeconds, client);
+    }
+    const userId = await verify();
+    await this.recordAttempt(userId, client, userId ? "SUCCEEDED" : "FAILED");
+    if (userId === null) {
+      return { kind: "invalid" };
+    }
+    const token = await this.sessions.create(userId, {
+      ipAddress: client.ipAddress,
+      userAgent: client.userAgent ?? null,
+    });
+    return { kind: "signed-in", token };
+  }
+
   private async recordAttempt(
     userId: string | null,
     client: SignInClient,

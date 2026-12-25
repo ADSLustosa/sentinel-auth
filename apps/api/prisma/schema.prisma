@@ -21,6 +21,7 @@ model User {
   passwordCredential PasswordCredential?
   totpCredential     TotpCredential?
   recoveryCodes      RecoveryCode[]
+  passkeys           WebauthnCredential[]
   loginEvents        LoginEvent[]
 
   @@map("users")
@@ -62,6 +63,24 @@ model RecoveryCode {
 
   @@unique([userId, codeHash])
   @@map("recovery_codes")
+}
+
+model WebauthnCredential {
+  /// ID da credencial (base64url), escolhido pelo autenticador.
+  id         String    @id @db.VarChar(1366)
+  userId     String    @map("user_id") @db.Uuid
+  /// Chave pública COSE. A chave privada nunca sai do aparelho do usuário.
+  publicKey  Bytes     @map("public_key")
+  /// Contador de assinaturas: um valor que volta atrás indica clone.
+  counter    BigInt    @default(0)
+  transports String[]  @default([])
+  name       String    @db.VarChar(64)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz(3)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("webauthn_credentials")
 }
 
 enum LoginOutcome {

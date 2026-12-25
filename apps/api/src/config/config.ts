@@ -61,9 +61,25 @@ export const configSchema = z.object({
     .max(64)
     .regex(/^[^:]+$/, { message: "must not contain a colon" })
     .default("sentinel-auth"),
+  // Domínio das passkeys (RP ID). Sem valor, vale o host da APP_ORIGIN. Pode
+  // ser o domínio registrável acima dele (ex.: example.com para
+  // app.example.com), nunca outro domínio: o navegador recusaria.
+  WEBAUTHN_RP_ID: z
+    .string()
+    .regex(
+      /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/,
+      {
+        message: "must be a lowercase host name",
+      },
+    )
+    .optional(),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;
+
+/** RP ID efetivo das passkeys: o configurado ou o host da APP_ORIGIN. */
+export const webauthnRpId = (config: AppConfig): string =>
+  config.WEBAUTHN_RP_ID ?? new URL(config.APP_ORIGIN).hostname;
 
 export function loadConfig(
   env: Readonly<Record<string, string | undefined>>,

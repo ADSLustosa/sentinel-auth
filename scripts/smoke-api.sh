@@ -105,6 +105,17 @@ if [[ "$mfa_status" != '{"error":"unauthenticated"} 401' ]]; then
 fi
 echo "smoke: GET /auth/mfa sem cookie 401 OK"
 
+# Login com passkey sem o cookie do desafio: 401 antes de qualquer consulta
+# ao banco. O limite por IP consulta o Valkey, que está fora: fail closed (503).
+passkey="$(curl -sS -H 'content-type: application/json' \
+  -d '{"response":{"id":"AAAA"}}' \
+  -w ' %{http_code}' "http://127.0.0.1:${port}/auth/passkeys/sign-in/verify")"
+if [[ "$passkey" != '{"error":"rate_limit_unavailable"} 503' ]]; then
+  echo "smoke: login com passkey sem Valkey respondeu '${passkey}'" >&2
+  exit 1
+fi
+echo "smoke: POST /auth/passkeys/sign-in/verify 503 sem Valkey OK"
+
 # Sem cookie, a sessão é 401 sem consultar o Valkey. A rota só responde se o
 # Nest injetou o SessionStore (fábrica do AppModule) no build.
 session="$(curl -sS -w ' %{http_code}' "http://127.0.0.1:${port}/auth/session")"
