@@ -24,12 +24,12 @@ describe("sign-in limits", () => {
       VALKEY_URL: valkey.url,
     });
     prisma = app.get(PrismaService);
-    await prisma.user.create({
-      data: {
-        email: "alice@example.com",
-        passwordCredential: { create: { hash: await hashPassword(password) } },
-      },
-    });
+    const hash = await hashPassword(password);
+    for (const email of ["alice@example.com", "bob@example.com"]) {
+      await prisma.user.create({
+        data: { email, passwordCredential: { create: { hash } } },
+      });
+    }
   }, 120_000);
 
   afterAll(async () => {
@@ -97,5 +97,48 @@ describe("sign-in limits", () => {
     );
 
     expect(response?.statusCode).toBe(204);
+  });
+
+  it("answers 429 after 5 wrong passwords for one account, from any IP", async () => {
+    // Cada falha vem de um IP diferente: só o limite por conta pode barrar.
+    for (let i = 0; i < 5; i++) {
+      const response = await signInFrom(
+        `198.51.100.${i + 1}`,
+        "bob@example.com",
+        "wrong horse battery staple 42",
+      );
+      expect(response?.statusCode).toBe(401);
+    }
+
+    const response = await signInFrom(
+      "198.51.100.9",
+      "bob@example.com",
+      password,
+    );
+
+    expect(response?.statusCode).toBe(429);
+    expect(response?.json()).toEqual({ error: "too_many_attempts" });
+    const retryAfter = Number(response?.headers["retry-after"]);
+    expect(retryAfter).toBeGreaterThanOrEqual(1);
+    expect(retryAfter).toBeLessThanOrEqual(15 * 60);
+  });
+
+  it("answers an unknown email the same way, so the limit reveals nothing", async () => {
+    for (let i = 0; i < 5; i++) {
+      await signInFrom(
+        `198.51.100.${i + 11}`,
+        "ghost@example.com",
+        "wrong horse battery staple 42",
+      );
+    }
+
+    const response = await signInFrom(
+      "198.51.100.19",
+      "ghost@example.com",
+      password,
+    );
+
+    expect(response?.statusCode).toBe(429);
+    expect(response?.json()).toEqual({ error: "too_many_attempts" });
   });
 });
