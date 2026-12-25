@@ -1,9 +1,43 @@
-import { randomBytes } from "node:crypto";
-import { Injectable, type OnModuleInit } from "@nestjs/common";
+import { createHash, randomBytes } from "node:crypto";
+import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import { PrismaService } from "../database/prisma.service.ts";
+import {
+  SlidingWindowLimiter,
+  type WindowRule,
+} from "../rate-limit/sliding-window.ts";
 import { SessionStore } from "../sessions/session-store.ts";
 import { hashPassword, verifyPassword } from "./password-hasher.ts";
 import { MAX_PASSWORD_LENGTH } from "./password-policy.ts";
+
+/** Tentativas de login por IP, certas ou erradas. */
+export const PER_IP: WindowRule = { limit: 20, windowSeconds: 60 };
+
+/** Senhas erradas por conta, venham de onde vierem. */
+export const PER_ACCOUNT_FAILURES: WindowRule = {
+  limit: 5,
+  windowSeconds: 15 * 60,
+};
+
+/** Falhas no serviço inteiro: acima disso, o modo de defesa liga. */
+export const GLOBAL_FAILURES: WindowRule = { limit: 100, windowSeconds: 60 };
+
+/**
+ * Limite por IP no modo de defesa. Mesma janela do PER_IP, então usa os mesmos
+ * contadores: só o teto muda.
+ */
+export const DEFENSE_PER_IP: WindowRule = { limit: 5, windowSeconds: 60 };
+
+const GLOBAL_KEY = "sign-in:global-failures";
+
+// A chave usa o SHA-256 do e-mail: o Valkey nunca guarda uma lista de e-mails.
+// E-mail inexistente conta igual, para o limite não revelar quais existem.
+const accountKey = (email: string): string =>
+  `sign-in:account:${createHash("sha256").update(email).digest("base64url")}`;
+
+export type SignInResult =
+  | { readonly kind: "signed-in"; readonly token: string }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "limited"; readonly retryAfterSeconds: number };
 
 /** De onde veio a tentativa: vai para login_events (e, depois, para o risco). */
 export interface SignInClient {
@@ -15,10 +49,14 @@ export interface SignInClient {
 export class SignInService implements OnModuleInit {
   // Hash de uma senha aleatória que ninguém conhece, gerado na subida.
   private dummyHash = "";
+  private readonly log = new Logger(SignInService.name);
+  // Um alerta por minuto por instância, para não inundar o log num ataque.
+  private lastAlertAt = Number.NEGATIVE_INFINITY;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly sessions: SessionStore,
+    private readonly limiter: SlidingWindowLimiter,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -26,15 +64,37 @@ export class SignInService implements OnModuleInit {
   }
 
   /**
-   * Confere e-mail e senha, registra a tentativa e, se der certo, abre uma
-   * sessão. Devolve o token da sessão, ou undefined para credenciais inválidas
-   * (sem dizer se o erro foi no e-mail ou na senha).
+   * Confere os limites, depois e-mail e senha, registra a tentativa e, se der
+   * certo, abre uma sessão. Credenciais inválidas não dizem se o erro foi no
+   * e-mail ou na senha.
    */
   async signIn(
     email: string,
     rawPassword: string,
     client: SignInClient,
-  ): Promise<string | undefined> {
+  ): Promise<SignInResult> {
+    // Muitas contas falhando ao mesmo tempo é a assinatura de credential
+    // stuffing: o limite por IP aperta enquanto o pico durar.
+    const failures = await this.limiter.peek(GLOBAL_KEY, GLOBAL_FAILURES);
+    if (!failures.allowed) {
+      this.alertDefenseMode();
+    }
+
+    // Antes de tudo: uma tentativa barrada não gasta Argon2id nem banco.
+    const byIp = await this.limiter.consume(
+      `sign-in:ip:${client.ipAddress}`,
+      failures.allowed ? PER_IP : DEFENSE_PER_IP,
+    );
+    if (!byIp.allowed) {
+      return this.limited(byIp.retryAfterSeconds, client);
+    }
+    // Só confere: quem conta as falhas da conta é a senha errada, lá embaixo.
+    const account = accountKey(email);
+    const byAccount = await this.limiter.peek(account, PER_ACCOUNT_FAILURES);
+    if (!byAccount.allowed) {
+      return this.limited(byAccount.retryAfterSeconds, client);
+    }
+
     // Mesma normalização do cadastro: "４２" e "42" são a mesma senha.
     const password = rawPassword.normalize("NFKC");
     const user = await this.prisma.user.findUnique({
@@ -62,11 +122,47 @@ export class SignInService implements OnModuleInit {
       },
     });
 
-    return valid && user
-      ? this.sessions.create(user.id, {
-          ipAddress: client.ipAddress,
-          userAgent: client.userAgent ?? null,
-        })
-      : undefined;
+    if (!valid || user === null) {
+      await Promise.all([
+        this.limiter.add(account, PER_ACCOUNT_FAILURES),
+        this.limiter.add(GLOBAL_KEY, GLOBAL_FAILURES),
+      ]);
+      return { kind: "invalid" };
+    }
+    const token = await this.sessions.create(user.id, {
+      ipAddress: client.ipAddress,
+      userAgent: client.userAgent ?? null,
+    });
+    return { kind: "signed-in", token };
+  }
+
+  /**
+   * Registra a tentativa barrada e devolve o resultado. Sem buscar a conta:
+   * durante um ataque, cada tentativa barrada custa uma única escrita.
+   */
+  private async limited(
+    retryAfterSeconds: number,
+    client: SignInClient,
+  ): Promise<SignInResult> {
+    await this.prisma.loginEvent.create({
+      data: {
+        userId: null,
+        ipAddress: client.ipAddress,
+        userAgent: client.userAgent ?? null,
+        outcome: "RATE_LIMITED",
+      },
+    });
+    return { kind: "limited", retryAfterSeconds };
+  }
+
+  private alertDefenseMode(): void {
+    const now = Date.now();
+    if (now - this.lastAlertAt >= 60_000) {
+      this.lastAlertAt = now;
+      // Sem e-mails nem IPs no log: só o fato, para quem estiver de plantão.
+      this.log.warn(
+        "Sign-in failure spike: defense mode on (credential stuffing suspected)",
+      );
+    }
   }
 }

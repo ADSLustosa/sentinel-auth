@@ -59,12 +59,15 @@ Most account takeovers do not break passwords: they **reuse passwords leaked fro
 
 **Stage 5: sign-in and sessions.** `POST /auth/sign-in` checks the password without revealing which emails exist, records every attempt and opens a server-side session in Valkey, handed to the browser as a `__Host-` cookie. `GET /auth/session` reads it and `POST /auth/sign-out` ends it on the server. `GET /auth/sessions` lists every active session (device, IP, last use), and `DELETE /auth/sessions/:id` or `DELETE /auth/sessions` ends one of them or all the others.
 
+**Stage 6: rate limiting.** Sign-in attempts are limited per IP and per account, and more strictly per IP while failures spike across the service, with counters in Valkey shared by every API instance. A blocked attempt gets `429` with `Retry-After` and is recorded in `login_events`. When Valkey is down, sign-in answers `503` instead of skipping the limit.
+
 | Area                 | What is in place                                                                                                                                                                                                                                                                                                                                          |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Monorepo             | npm workspaces (`apps/*`, `packages/*`, `tools/*`) with a single lockfile                                                                                                                                                                                                                                                                                 |
 | TypeScript           | Strict base config shared by every workspace; TypeScript 7 (native compiler)                                                                                                                                                                                                                                                                              |
 | `apps/api`           | NestJS 12 on Fastify (native ESM): `GET /health` (liveness) and `GET /health/ready` (readiness: 503 when the database or Valkey does not answer, without leaking details), configuration validated with Zod at startup (`DATABASE_URL`, `VALKEY_URL` and `APP_ORIGIN` required, URLs never echoed), security headers on every response, graceful shutdown |
 | Sign-in and sessions | `POST /auth/sign-in`, `GET /auth/session`, `POST /auth/sign-out`, `GET /auth/sessions`, `DELETE /auth/sessions/:id`, `DELETE /auth/sessions`; details in [Session security](#-session-security)                                                                                                                                                           |
+| Rate limiting        | Per IP, per account and on failure spikes; details in [Rate limiting](#-rate-limiting)                                                                                                                                                                                                                                                                    |
 | Sign-up              | `POST /auth/sign-up`; details in [Sign-up security](#-sign-up-security)                                                                                                                                                                                                                                                                                   |
 | `packages/shared`    | Isomorphic package: the compiler **rejects** any Node.js-only or browser-only API in it                                                                                                                                                                                                                                                                   |
 | Local infrastructure | Docker Compose with PostgreSQL 18 and Valkey 9: images pinned by digest, ports on `127.0.0.1` only, health checks, both passwords mounted as Compose secrets (out of the process list and `docker inspect`)                                                                                                                                               |
@@ -77,20 +80,34 @@ Most account takeovers do not break passwords: they **reuse passwords leaked fro
 
 ### 🍪 Session security
 
-| Decision                                                                                | Why                                                                                                    |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Opaque random token (32 bytes); Valkey stores only its SHA-256                          | Nothing in the token can be decoded or forged, and a copy of Valkey's data yields no usable session    |
-| `__Host-` cookie with `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/` and no `Domain` | Bound to this exact origin, out of reach of scripts and not sent on requests from other sites          |
-| 30 minutes idle, 8 hours at most, enforced by the server                                | A forgotten or stolen session expires on its own; the cookie carries no lifetime of its own            |
-| Sign-out deletes the session on the server                                              | A copied token stops working at once, not just the browser's cookie                                    |
-| A session cookie sent twice is rejected                                                 | Blocks cookie tossing, where a planted cookie pins the victim to the attacker's session                |
-| `403` for state-changing requests from another origin (`Origin`, then `Sec-Fetch-Site`) | A second CSRF barrier besides `SameSite`, applied to every route by default, sign-out included         |
-| Same `401` and the same Argon2id work for an unknown email                              | Sign-in does not reveal, by answer or by timing, which emails have an account                          |
-| Each session has a random public ID, unrelated to its token                             | The list can be shown and acted on without exposing anything that opens a session                      |
-| At most 10 sessions per user; a sign-in beyond that ends the oldest                     | Someone holding the password cannot pile up sessions                                                   |
-| An ID that is not the user's gets the same `404` as an unknown one                      | The API does not reveal which session IDs exist                                                        |
-| IP and User-Agent are kept only while the session lives (8 hours at most)               | Personal data with a clear purpose, account security, and the shortest retention that serves it (LGPD) |
-| Every attempt recorded in `login_events` (IP, User-Agent, outcome)                      | The input for rate limiting (Stage 6) and the risk engine (Stage 8)                                    |
+| Decision                                                                                              | Why                                                                                                    |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Opaque random token (32 bytes); Valkey stores only its SHA-256                                        | Nothing in the token can be decoded or forged, and a copy of Valkey's data yields no usable session    |
+| `__Host-` cookie with `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/` and no `Domain`               | Bound to this exact origin, out of reach of scripts and not sent on requests from other sites          |
+| 30 minutes idle, 8 hours at most, enforced by the server                                              | A forgotten or stolen session expires on its own; the cookie carries no lifetime of its own            |
+| Sign-out deletes the session on the server                                                            | A copied token stops working at once, not just the browser's cookie                                    |
+| A session cookie sent twice is rejected                                                               | Blocks cookie tossing, where a planted cookie pins the victim to the attacker's session                |
+| `403` for state-changing requests from another origin (`Origin`, then `Sec-Fetch-Site`)               | A second CSRF barrier besides `SameSite`, applied to every route by default, sign-out included         |
+| Same `401` and the same Argon2id work for an unknown email                                            | Sign-in does not reveal, by answer or by timing, which emails have an account                          |
+| Each session has a random public ID, unrelated to its token                                           | The list can be shown and acted on without exposing anything that opens a session                      |
+| At most 10 sessions per user; a sign-in beyond that ends the oldest                                   | Someone holding the password cannot pile up sessions                                                   |
+| An ID that is not the user's gets the same `404` as an unknown one                                    | The API does not reveal which session IDs exist                                                        |
+| IP and User-Agent are kept only while the session lives (8 hours at most)                             | Personal data with a clear purpose, account security, and the shortest retention that serves it (LGPD) |
+| Every attempt recorded in `login_events` (IP, User-Agent, outcome: succeeded, failed or rate limited) | The input for the risk engine (Stage 8)                                                                |
+
+### 🚦 Rate limiting
+
+| Decision                                                                                                                           | Why                                                                                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sliding window counters in Valkey, checked and updated by one Lua script                                                           | Atomic across every API instance, with no burst at the edge of a fixed window                                                                           |
+| 20 sign-in attempts per minute per IP                                                                                              | Slows down guessing from one address                                                                                                                    |
+| 5 failures per 15 minutes per account, keyed by the SHA-256 of the email                                                           | Slows down guessing one account from many addresses; Valkey holds no list of emails, and an unknown email counts the same, so the limit reveals nothing |
+| More than 100 failures per minute across the service turns on defense mode: 5 attempts per IP per minute, and a warning in the log | Many accounts failing at once is the signature of credential stuffing                                                                                   |
+| Temporary `429` with `Retry-After`, never a permanent lockout                                                                      | A lockout would let anyone lock any account by failing on purpose                                                                                       |
+| Limits checked before the password; a blocked attempt is recorded as `RATE_LIMITED`                                                | A blocked attempt costs no Argon2id work and no account lookup, and the risk engine still sees it                                                       |
+| Fail closed: `503` when Valkey does not answer                                                                                     | Taking Valkey down must not open the way to unlimited guesses                                                                                           |
+| The window time comes from the API clock                                                                                           | The limiter is tested with a fake clock; in production, instances keep their clocks in sync (NTP)                                                       |
+| Known limit: the IP is the API's direct peer                                                                                       | Behind a proxy every client would share one IP; trusted proxy settings come in Stage 12                                                                 |
 
 ### 🔑 Sign-up security
 
@@ -146,7 +163,7 @@ Threat detection works in three layers:
 | 3     | Database schema with Prisma                                                                 | ✅ ([#12](https://github.com/ADSLustosa/sentinel-auth/pull/12))                                                             |
 | 4     | Sign-up with Argon2id and breached password check (k-anonymity)                             | ✅ ([#19](https://github.com/ADSLustosa/sentinel-auth/pull/19))                                                             |
 | 5     | Sign-in, Valkey sessions, `__Host-` cookies, session listing and revocation                 | ✅ ([#21](https://github.com/ADSLustosa/sentinel-auth/pull/21), [#24](https://github.com/ADSLustosa/sentinel-auth/pull/24)) |
-| 6     | Distributed rate limiting and credential stuffing defense                                   | Planned                                                                                                                     |
+| 6     | Distributed rate limiting and credential stuffing defense                                   | ✅ ([#26](https://github.com/ADSLustosa/sentinel-auth/pull/26))                                                             |
 | 7     | MFA: TOTP with recovery codes, then passkeys (WebAuthn)                                     | Planned                                                                                                                     |
 | 8     | Risk engine v1: rules, risk score and step-up authentication                                | Planned                                                                                                                     |
 | 9     | Risk engine v2: ML anomaly model (ONNX) with evaluation metrics                             | Planned                                                                                                                     |
@@ -188,15 +205,15 @@ npm start --workspace apps/api           # http://127.0.0.1:3000/health/ready
 
 Ports 5432 or 6379 already in use? Set `POSTGRES_PORT` and `VALKEY_PORT` in `.env`, and the same ports in `DATABASE_URL` and `VALKEY_URL`. `APP_ORIGIN` is the origin of the web app allowed to send state-changing requests (Vite's dev server by default).
 
-| Command                                   | What it does                                                                                               |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `npm run typecheck`                       | Type-checks every workspace                                                                                |
-| `npm run lint`                            | Lint and formatting check (read-only)                                                                      |
-| `npm run lint:fix`                        | Applies safe lint and formatting fixes                                                                     |
-| `npm test`                                | Runs the tests of every workspace (Docker must be running)                                                 |
-| `npm run smoke:api`                       | Boots the built API and checks health, sign-up, the Origin check, the session routes and graceful shutdown |
-| `npm run db:migrate --workspace apps/api` | Applies the database migrations (`prisma migrate deploy`)                                                  |
-| `npm run brand`                           | Regenerates the README visuals in `assets/`                                                                |
+| Command                                   | What it does                                                                                                                       |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run typecheck`                       | Type-checks every workspace                                                                                                        |
+| `npm run lint`                            | Lint and formatting check (read-only)                                                                                              |
+| `npm run lint:fix`                        | Applies safe lint and formatting fixes                                                                                             |
+| `npm test`                                | Runs the tests of every workspace (Docker must be running)                                                                         |
+| `npm run smoke:api`                       | Boots the built API and checks health, sign-up, the Origin check, sign-in without Valkey, the session routes and graceful shutdown |
+| `npm run db:migrate --workspace apps/api` | Applies the database migrations (`prisma migrate deploy`)                                                                          |
+| `npm run brand`                           | Regenerates the README visuals in `assets/`                                                                                        |
 
 ---
 

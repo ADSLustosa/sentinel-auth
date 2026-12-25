@@ -5,6 +5,8 @@ import {
   Delete,
   Get,
   HttpCode,
+  HttpException,
+  HttpStatus,
   Logger,
   NotFoundException,
   Param,
@@ -15,6 +17,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { z } from "zod";
+import { RateLimitUnavailableError } from "../rate-limit/sliding-window.ts";
 import { type Session, SessionStore } from "../sessions/session-store.ts";
 import { BreachCheckUnavailableError } from "./breached-password.ts";
 import {
@@ -23,7 +26,7 @@ import {
   SESSION_COOKIE,
   sessionCookie,
 } from "./cookies.ts";
-import { SignInService } from "./sign-in.service.ts";
+import { type SignInResult, SignInService } from "./sign-in.service.ts";
 import { type SignUpOutcome, SignUpService } from "./sign-up.service.ts";
 
 // O e-mail chega normalizado ao banco, como o CHECK da tabela users exige.
@@ -112,19 +115,40 @@ export class AuthController {
       throw new BadRequestException({ error: "invalid_request" });
     }
 
-    const token = await this.signInService.signIn(
-      parsed.data.email,
-      parsed.data.password,
-      {
-        ipAddress: request.ip,
-        // A coluna aceita até 512 caracteres; o cabeçalho pode ser maior.
-        userAgent: request.headers["user-agent"]?.slice(0, 512),
-      },
-    );
-    if (token === undefined) {
+    let result: SignInResult;
+    try {
+      result = await this.signInService.signIn(
+        parsed.data.email,
+        parsed.data.password,
+        {
+          ipAddress: request.ip,
+          // A coluna aceita até 512 caracteres; o cabeçalho pode ser maior.
+          userAgent: request.headers["user-agent"]?.slice(0, 512),
+        },
+      );
+    } catch (error) {
+      if (error instanceof RateLimitUnavailableError) {
+        // Fail closed: sem os contadores, nenhuma senha é conferida. Senão,
+        // derrubar o Valkey liberaria tentativas ilimitadas.
+        this.logger.warn("Rate limiter unavailable");
+        throw new ServiceUnavailableException({
+          error: "rate_limit_unavailable",
+        });
+      }
+      throw error;
+    }
+    if (result.kind === "limited") {
+      // Retry-After diz ao cliente quando tentar de novo, em segundos.
+      reply.header("retry-after", String(result.retryAfterSeconds));
+      throw new HttpException(
+        { error: "too_many_attempts" },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    if (result.kind === "invalid") {
       throw new UnauthorizedException({ error: "invalid_credentials" });
     }
-    reply.header("set-cookie", sessionCookie(token));
+    reply.header("set-cookie", sessionCookie(result.token));
   }
 
   @Get("session")

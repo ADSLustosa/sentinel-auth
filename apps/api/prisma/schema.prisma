@@ -38,6 +38,8 @@ model PasswordCredential {
 enum LoginOutcome {
   SUCCEEDED
   FAILED
+  /// Barrada pelo rate limit antes de conferir a senha (Etapa 6).
+  RATE_LIMITED
 
   @@map("login_outcome")
 }
