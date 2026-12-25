@@ -217,6 +217,37 @@ export class AuthController {
     return { userId: session.userId };
   }
 
+  @Get("me")
+  async me(
+    @Req() request: ClientRequest,
+    @Res({ passthrough: true }) reply: HeaderReply,
+  ): Promise<{
+    id: string;
+    email: string;
+    role: string;
+    totp: boolean;
+    passkeys: number;
+  }> {
+    const session = await requireSession(this.sessions, request, reply);
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: session.userId },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        totpCredential: { select: { confirmedAt: true } },
+        _count: { select: { passkeys: true } },
+      },
+    });
+    return {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      totp: user.totpCredential?.confirmedAt != null,
+      passkeys: user._count.passkeys,
+    };
+  }
+
   @Get("activity")
   async activity(
     @Req() request: ClientRequest,
