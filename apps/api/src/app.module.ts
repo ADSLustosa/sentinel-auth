@@ -15,6 +15,7 @@ import { MfaChallengeStore } from "./mfa/mfa-challenge-store.ts";
 import { PasskeyController } from "./passkeys/passkey.controller.ts";
 import { PasskeyService } from "./passkeys/passkey.service.ts";
 import { SlidingWindowLimiter } from "./rate-limit/sliding-window.ts";
+import { AnomalyModelLoader } from "./risk/model-anomaly-scorer.ts";
 import { RiskService } from "./risk/risk.service.ts";
 import { SessionStore } from "./sessions/session-store.ts";
 import { ValkeyService } from "./sessions/valkey.service.ts";
@@ -64,6 +65,7 @@ export class AppModule {
         MfaService,
         PasskeyService,
         RiskService,
+        AnomalyModelLoader,
         // Guard global: vale para toda rota, inclusive as que ainda virão.
         { provide: APP_GUARD, useClass: OriginGuard },
       ],
