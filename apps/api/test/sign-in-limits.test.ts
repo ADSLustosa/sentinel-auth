@@ -1,6 +1,7 @@
+import { Logger } from "@nestjs/common";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { hashPassword } from "../src/auth/password-hasher.ts";
 import { PrismaService } from "../src/database/prisma.service.ts";
 import { startMigratedPostgres } from "./support/postgres.ts";
@@ -140,5 +141,40 @@ describe("sign-in limits", () => {
 
     expect(response?.statusCode).toBe(429);
     expect(response?.json()).toEqual({ error: "too_many_attempts" });
+  });
+
+  // Por último: o pico liga o modo de defesa para o resto do arquivo.
+  it("switches to a defense mode after a spike of failures and warns once", async () => {
+    const warn = vi.spyOn(Logger.prototype, "warn");
+    // 110 falhas em poucos segundos, espalhadas por 11 IPs e 110 e-mails:
+    // nenhum limite por IP ou por conta dispara antes do global (a folga de 10
+    // cobre a virada do minuto no meio do laço).
+    for (let ip = 1; ip <= 11; ip++) {
+      for (let j = 1; j <= 10; j++) {
+        await signInFrom(
+          `192.0.2.${ip}`,
+          `spike-${ip}-${j}@example.com`,
+          tooLong,
+        );
+      }
+    }
+
+    // Um IP novo, com a senha certa: no modo de defesa só cabem 5 por minuto.
+    const statuses: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const response = await signInFrom(
+        "192.0.2.200",
+        "alice@example.com",
+        password,
+      );
+      statuses.push(response?.statusCode ?? 0);
+    }
+
+    expect(statuses).toEqual([204, 204, 204, 204, 204, 429]);
+    const alerts = warn.mock.calls.filter(([message]) =>
+      String(message).includes("defense mode"),
+    );
+    expect(alerts).toHaveLength(1);
+    warn.mockRestore();
   });
 });
