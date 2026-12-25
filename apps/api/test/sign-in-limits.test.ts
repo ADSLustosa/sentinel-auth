@@ -78,14 +78,18 @@ describe("sign-in limits", () => {
     expect(response?.headers["set-cookie"]).toBeUndefined();
   });
 
-  it("blocks before looking at the password or writing to the database", async () => {
+  it("records a blocked attempt as RATE_LIMITED, without looking up the account", async () => {
     await failFrom("203.0.113.20", 21);
 
-    const recorded = await prisma.loginEvent.count({
+    const events = await prisma.loginEvent.findMany({
       where: { ipAddress: "203.0.113.20" },
+      select: { outcome: true, userId: true },
     });
 
-    expect(recorded).toBe(20);
+    expect(events.filter((e) => e.outcome === "FAILED")).toHaveLength(20);
+    expect(events.filter((e) => e.outcome === "RATE_LIMITED")).toEqual([
+      { outcome: "RATE_LIMITED", userId: null },
+    ]);
   });
 
   it("counts each IP apart", async () => {
