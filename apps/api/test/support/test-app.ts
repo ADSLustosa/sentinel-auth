@@ -20,6 +20,9 @@ export async function startTestApp(
     PWNED_PASSWORDS_URL: "http://127.0.0.1:1",
     // Chave de teste, obviamente falsa: 32 bytes iguais.
     MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
+    // Sem o modelo de anomalia, as notas de risco são só as das regras e os
+    // testes conferem valores exatos. Os testes do modelo ligam com "on".
+    ANOMALY_MODEL: "off",
     ...env,
   });
   const app = await createApp(config, { logger: false });
