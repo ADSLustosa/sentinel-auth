@@ -180,5 +180,7 @@ describe("sign-in limits", () => {
     );
     expect(alerts).toHaveLength(1);
     warn.mockRestore();
-  });
+    // 116 requisições, cada falha com uma escrita no banco: os 5 s padrão do
+    // Vitest não bastam numa máquina lenta ou com a suíte em paralelo.
+  }, 30_000);
 });
