@@ -5,6 +5,8 @@ import {
   Delete,
   Get,
   HttpCode,
+  HttpException,
+  HttpStatus,
   Logger,
   NotFoundException,
   Param,
@@ -112,7 +114,7 @@ export class AuthController {
       throw new BadRequestException({ error: "invalid_request" });
     }
 
-    const token = await this.signInService.signIn(
+    const result = await this.signInService.signIn(
       parsed.data.email,
       parsed.data.password,
       {
@@ -121,10 +123,18 @@ export class AuthController {
         userAgent: request.headers["user-agent"]?.slice(0, 512),
       },
     );
-    if (token === undefined) {
+    if (result.kind === "limited") {
+      // Retry-After diz ao cliente quando tentar de novo, em segundos.
+      reply.header("retry-after", String(result.retryAfterSeconds));
+      throw new HttpException(
+        { error: "too_many_attempts" },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    if (result.kind === "invalid") {
       throw new UnauthorizedException({ error: "invalid_credentials" });
     }
-    reply.header("set-cookie", sessionCookie(token));
+    reply.header("set-cookie", sessionCookie(result.token));
   }
 
   @Get("session")

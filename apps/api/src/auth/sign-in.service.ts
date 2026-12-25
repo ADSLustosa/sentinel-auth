@@ -1,9 +1,21 @@
 import { randomBytes } from "node:crypto";
 import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { PrismaService } from "../database/prisma.service.ts";
+import {
+  SlidingWindowLimiter,
+  type WindowRule,
+} from "../rate-limit/sliding-window.ts";
 import { SessionStore } from "../sessions/session-store.ts";
 import { hashPassword, verifyPassword } from "./password-hasher.ts";
 import { MAX_PASSWORD_LENGTH } from "./password-policy.ts";
+
+/** Tentativas de login por IP, certas ou erradas. */
+export const PER_IP: WindowRule = { limit: 20, windowSeconds: 60 };
+
+export type SignInResult =
+  | { readonly kind: "signed-in"; readonly token: string }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "limited"; readonly retryAfterSeconds: number };
 
 /** De onde veio a tentativa: vai para login_events (e, depois, para o risco). */
 export interface SignInClient {
@@ -19,6 +31,7 @@ export class SignInService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly sessions: SessionStore,
+    private readonly limiter: SlidingWindowLimiter,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -26,15 +39,24 @@ export class SignInService implements OnModuleInit {
   }
 
   /**
-   * Confere e-mail e senha, registra a tentativa e, se der certo, abre uma
-   * sessão. Devolve o token da sessão, ou undefined para credenciais inválidas
-   * (sem dizer se o erro foi no e-mail ou na senha).
+   * Confere os limites, depois e-mail e senha, registra a tentativa e, se der
+   * certo, abre uma sessão. Credenciais inválidas não dizem se o erro foi no
+   * e-mail ou na senha.
    */
   async signIn(
     email: string,
     rawPassword: string,
     client: SignInClient,
-  ): Promise<string | undefined> {
+  ): Promise<SignInResult> {
+    // Antes de tudo: uma tentativa barrada não gasta Argon2id nem banco.
+    const byIp = await this.limiter.consume(
+      `sign-in:ip:${client.ipAddress}`,
+      PER_IP,
+    );
+    if (!byIp.allowed) {
+      return { kind: "limited", retryAfterSeconds: byIp.retryAfterSeconds };
+    }
+
     // Mesma normalização do cadastro: "４２" e "42" são a mesma senha.
     const password = rawPassword.normalize("NFKC");
     const user = await this.prisma.user.findUnique({
@@ -62,11 +84,13 @@ export class SignInService implements OnModuleInit {
       },
     });
 
-    return valid && user
-      ? this.sessions.create(user.id, {
-          ipAddress: client.ipAddress,
-          userAgent: client.userAgent ?? null,
-        })
-      : undefined;
+    if (!valid || user === null) {
+      return { kind: "invalid" };
+    }
+    const token = await this.sessions.create(user.id, {
+      ipAddress: client.ipAddress,
+      userAgent: client.userAgent ?? null,
+    });
+    return { kind: "signed-in", token };
   }
 }

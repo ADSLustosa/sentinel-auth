@@ -47,14 +47,14 @@ describe("sign-in limits", () => {
     });
 
   // Um e-mail diferente a cada tentativa: só o limite por IP entra em jogo.
+  // A senha passa do teto de 128 caracteres, então o login recusa sem rodar o
+  // Argon2id: as tentativas cabem com folga num minuto mesmo numa máquina
+  // ocupada (a janela é deslizante; tentativas lentas demais já "saem" dela).
+  const tooLong = "x".repeat(129);
   const failFrom = async (ip: string, times: number) => {
     const statuses: number[] = [];
     for (let i = 0; i < times; i++) {
-      const response = await signInFrom(
-        ip,
-        `nobody-${i}@example.com`,
-        password,
-      );
+      const response = await signInFrom(ip, `nobody-${i}@example.com`, tooLong);
       statuses.push(response?.statusCode ?? 0);
     }
     return statuses;

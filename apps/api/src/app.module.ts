@@ -8,6 +8,7 @@ import { BREACH_CHECKER, SignUpService } from "./auth/sign-up.service.ts";
 import { APP_CONFIG, type AppConfig } from "./config/config.ts";
 import { PrismaService } from "./database/prisma.service.ts";
 import { HealthController } from "./health/health.controller.ts";
+import { SlidingWindowLimiter } from "./rate-limit/sliding-window.ts";
 import { SessionStore } from "./sessions/session-store.ts";
 import { ValkeyService } from "./sessions/valkey.service.ts";
 
@@ -33,6 +34,12 @@ export class AppModule {
         {
           provide: SessionStore,
           useFactory: (valkey: ValkeyService) => new SessionStore(valkey),
+          inject: [ValkeyService],
+        },
+        {
+          provide: SlidingWindowLimiter,
+          useFactory: (valkey: ValkeyService) =>
+            new SlidingWindowLimiter(valkey),
           inject: [ValkeyService],
         },
         SignInService,
