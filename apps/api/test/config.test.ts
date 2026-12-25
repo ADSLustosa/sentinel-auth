@@ -5,10 +5,14 @@ const databaseUrl =
   "postgresql://sentinel:test-password@127.0.0.1:5432/sentinel_auth";
 const valkeyUrl = "redis://:test-password@127.0.0.1:6379";
 const appOrigin = "http://localhost:5173";
+// 32 bytes de exemplo, obviamente falsos.
+const mfaKeyBytes = Buffer.alloc(32, 7);
+const mfaKey = mfaKeyBytes.toString("base64");
 const valid = {
   DATABASE_URL: databaseUrl,
   VALKEY_URL: valkeyUrl,
   APP_ORIGIN: appOrigin,
+  MFA_ENCRYPTION_KEY: mfaKey,
 };
 
 function errorMessage(env: Record<string, string>): string {
@@ -30,6 +34,8 @@ describe("loadConfig", () => {
       VALKEY_URL: valkeyUrl,
       APP_ORIGIN: appOrigin,
       PWNED_PASSWORDS_URL: "https://api.pwnedpasswords.com",
+      MFA_ENCRYPTION_KEY: mfaKeyBytes,
+      MFA_ISSUER: "sentinel-auth",
     });
   });
 
@@ -41,6 +47,7 @@ describe("loadConfig", () => {
       PORT: "8080",
       PWNED_PASSWORDS_URL: "http://127.0.0.1:8787/",
       APP_ORIGIN: "https://app.example.com/",
+      MFA_ISSUER: "Acme Login",
     };
 
     expect(loadConfig(env)).toEqual({
@@ -51,6 +58,8 @@ describe("loadConfig", () => {
       VALKEY_URL: valkeyUrl,
       APP_ORIGIN: "https://app.example.com",
       PWNED_PASSWORDS_URL: "http://127.0.0.1:8787",
+      MFA_ENCRYPTION_KEY: mfaKeyBytes,
+      MFA_ISSUER: "Acme Login",
     });
   });
 
@@ -66,6 +75,20 @@ describe("loadConfig", () => {
     const { APP_ORIGIN: _omitted, ...withoutOrigin } = valid;
 
     expect(errorMessage(withoutOrigin)).toContain("APP_ORIGIN");
+  });
+
+  it("requires MFA_ENCRYPTION_KEY, which has no default", () => {
+    const { MFA_ENCRYPTION_KEY: _omitted, ...withoutKey } = valid;
+
+    expect(errorMessage(withoutKey)).toContain("MFA_ENCRYPTION_KEY");
+  });
+
+  it("never echoes a rejected MFA key", () => {
+    const shortKey = Buffer.alloc(16, 9).toString("base64");
+    const message = errorMessage({ ...valid, MFA_ENCRYPTION_KEY: shortKey });
+
+    expect(message).toContain("MFA_ENCRYPTION_KEY");
+    expect(message).not.toContain(shortKey);
   });
 
   it.each([
@@ -89,6 +112,11 @@ describe("loadConfig", () => {
     ["APP_ORIGIN", "http://app.example.com"],
     ["APP_ORIGIN", "https://app.example.com/login"],
     ["APP_ORIGIN", "https://app.example.com/?next=1"],
+    ["MFA_ENCRYPTION_KEY", "not base64!"],
+    ["MFA_ENCRYPTION_KEY", Buffer.alloc(31, 1).toString("base64")],
+    ["MFA_ENCRYPTION_KEY", Buffer.alloc(33, 1).toString("base64")],
+    ["MFA_ISSUER", ""],
+    ["MFA_ISSUER", "a:b"],
   ])("rejects %s=%s", (key, value) => {
     expect(() => loadConfig({ ...valid, [key]: value })).toThrow(
       /Invalid configuration/,
