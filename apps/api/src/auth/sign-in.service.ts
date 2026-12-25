@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { Injectable, type OnModuleInit } from "@nestjs/common";
+import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import { PrismaService } from "../database/prisma.service.ts";
 import {
   SlidingWindowLimiter,
@@ -17,6 +17,17 @@ export const PER_ACCOUNT_FAILURES: WindowRule = {
   limit: 5,
   windowSeconds: 15 * 60,
 };
+
+/** Falhas no serviço inteiro: acima disso, o modo de defesa liga. */
+export const GLOBAL_FAILURES: WindowRule = { limit: 100, windowSeconds: 60 };
+
+/**
+ * Limite por IP no modo de defesa. Mesma janela do PER_IP, então usa os mesmos
+ * contadores: só o teto muda.
+ */
+export const DEFENSE_PER_IP: WindowRule = { limit: 5, windowSeconds: 60 };
+
+const GLOBAL_KEY = "sign-in:global-failures";
 
 // A chave usa o SHA-256 do e-mail: o Valkey nunca guarda uma lista de e-mails.
 // E-mail inexistente conta igual, para o limite não revelar quais existem.
@@ -38,6 +49,9 @@ export interface SignInClient {
 export class SignInService implements OnModuleInit {
   // Hash de uma senha aleatória que ninguém conhece, gerado na subida.
   private dummyHash = "";
+  private readonly log = new Logger(SignInService.name);
+  // Um alerta por minuto por instância, para não inundar o log num ataque.
+  private lastAlertAt = Number.NEGATIVE_INFINITY;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -59,10 +73,17 @@ export class SignInService implements OnModuleInit {
     rawPassword: string,
     client: SignInClient,
   ): Promise<SignInResult> {
+    // Muitas contas falhando ao mesmo tempo é a assinatura de credential
+    // stuffing: o limite por IP aperta enquanto o pico durar.
+    const failures = await this.limiter.peek(GLOBAL_KEY, GLOBAL_FAILURES);
+    if (!failures.allowed) {
+      this.alertDefenseMode();
+    }
+
     // Antes de tudo: uma tentativa barrada não gasta Argon2id nem banco.
     const byIp = await this.limiter.consume(
       `sign-in:ip:${client.ipAddress}`,
-      PER_IP,
+      failures.allowed ? PER_IP : DEFENSE_PER_IP,
     );
     if (!byIp.allowed) {
       return { kind: "limited", retryAfterSeconds: byIp.retryAfterSeconds };
@@ -105,7 +126,10 @@ export class SignInService implements OnModuleInit {
     });
 
     if (!valid || user === null) {
-      await this.limiter.add(account, PER_ACCOUNT_FAILURES);
+      await Promise.all([
+        this.limiter.add(account, PER_ACCOUNT_FAILURES),
+        this.limiter.add(GLOBAL_KEY, GLOBAL_FAILURES),
+      ]);
       return { kind: "invalid" };
     }
     const token = await this.sessions.create(user.id, {
@@ -113,5 +137,16 @@ export class SignInService implements OnModuleInit {
       userAgent: client.userAgent ?? null,
     });
     return { kind: "signed-in", token };
+  }
+
+  private alertDefenseMode(): void {
+    const now = Date.now();
+    if (now - this.lastAlertAt >= 60_000) {
+      this.lastAlertAt = now;
+      // Sem e-mails nem IPs no log: só o fato, para quem estiver de plantão.
+      this.log.warn(
+        "Sign-in failure spike: defense mode on (credential stuffing suspected)",
+      );
+    }
   }
 }
