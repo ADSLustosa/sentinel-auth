@@ -116,6 +116,14 @@ if [[ "$passkey" != '{"error":"rate_limit_unavailable"} 503' ]]; then
 fi
 echo "smoke: POST /auth/passkeys/sign-in/verify 503 sem Valkey OK"
 
+# Painel de segurança sem sessão: 401. Prova o AdminController no build.
+admin="$(curl -sS -w ' %{http_code}' "http://127.0.0.1:${port}/admin/incidents")"
+if [[ "$admin" != '{"error":"unauthenticated"} 401' ]]; then
+  echo "smoke: GET /admin/incidents sem cookie respondeu '${admin}'" >&2
+  exit 1
+fi
+echo "smoke: GET /admin/incidents sem cookie 401 OK"
+
 # Sem cookie, a sessão é 401 sem consultar o Valkey. A rota só responde se o
 # Nest injetou o SessionStore (fábrica do AppModule) no build.
 session="$(curl -sS -w ' %{http_code}' "http://127.0.0.1:${port}/auth/session")"
