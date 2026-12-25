@@ -117,6 +117,9 @@ describe("loadConfig", () => {
     ["MFA_ENCRYPTION_KEY", Buffer.alloc(33, 1).toString("base64")],
     ["MFA_ISSUER", ""],
     ["MFA_ISSUER", "a:b"],
+    ["WEBAUTHN_RP_ID", "Example.com"],
+    ["WEBAUTHN_RP_ID", "https://example.com"],
+    ["WEBAUTHN_RP_ID", "example.com:443"],
   ])("rejects %s=%s", (key, value) => {
     expect(() => loadConfig({ ...valid, [key]: value })).toThrow(
       /Invalid configuration/,
