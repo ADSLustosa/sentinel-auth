@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { PrismaService } from "../database/prisma.service.ts";
 import {
@@ -11,6 +11,17 @@ import { MAX_PASSWORD_LENGTH } from "./password-policy.ts";
 
 /** Tentativas de login por IP, certas ou erradas. */
 export const PER_IP: WindowRule = { limit: 20, windowSeconds: 60 };
+
+/** Senhas erradas por conta, venham de onde vierem. */
+export const PER_ACCOUNT_FAILURES: WindowRule = {
+  limit: 5,
+  windowSeconds: 15 * 60,
+};
+
+// A chave usa o SHA-256 do e-mail: o Valkey nunca guarda uma lista de e-mails.
+// E-mail inexistente conta igual, para o limite não revelar quais existem.
+const accountKey = (email: string): string =>
+  `sign-in:account:${createHash("sha256").update(email).digest("base64url")}`;
 
 export type SignInResult =
   | { readonly kind: "signed-in"; readonly token: string }
@@ -56,6 +67,15 @@ export class SignInService implements OnModuleInit {
     if (!byIp.allowed) {
       return { kind: "limited", retryAfterSeconds: byIp.retryAfterSeconds };
     }
+    // Só confere: quem conta as falhas da conta é a senha errada, lá embaixo.
+    const account = accountKey(email);
+    const byAccount = await this.limiter.peek(account, PER_ACCOUNT_FAILURES);
+    if (!byAccount.allowed) {
+      return {
+        kind: "limited",
+        retryAfterSeconds: byAccount.retryAfterSeconds,
+      };
+    }
 
     // Mesma normalização do cadastro: "４２" e "42" são a mesma senha.
     const password = rawPassword.normalize("NFKC");
@@ -85,6 +105,7 @@ export class SignInService implements OnModuleInit {
     });
 
     if (!valid || user === null) {
+      await this.limiter.add(account, PER_ACCOUNT_FAILURES);
       return { kind: "invalid" };
     }
     const token = await this.sessions.create(user.id, {
