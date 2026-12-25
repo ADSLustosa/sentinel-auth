@@ -25,6 +25,7 @@ import type {
 import { z } from "zod";
 import {
   clearedWebauthnCookie,
+  deviceCookie,
   readCookie,
   sessionCookie,
   WEBAUTHN_COOKIE,
@@ -33,9 +34,9 @@ import {
 import { ReauthService } from "../auth/reauth.service.ts";
 import {
   type ClientRequest,
+  clientOf,
   type HeaderReply,
   requireSession,
-  userAgentOf,
 } from "../auth/require-session.ts";
 import { SignInService } from "../auth/sign-in.service.ts";
 import {
@@ -202,7 +203,7 @@ export class PasskeyController {
                 token,
                 response as unknown as AuthenticationResponseJSON,
               ),
-        { ipAddress: request.ip, userAgent: userAgentOf(request) },
+        clientOf(request),
       ),
     );
     if (result.kind === "limited") {
@@ -219,6 +220,7 @@ export class PasskeyController {
     reply.header("set-cookie", [
       clearedWebauthnCookie(),
       sessionCookie(result.token),
+      deviceCookie(result.deviceToken),
     ]);
   }
 

@@ -14,6 +14,13 @@ const password = "correct horse battery staple 42";
 const sessionSetCookie =
   /^__Host-session=([A-Za-z0-9_-]{43}); Path=\/; Secure; HttpOnly; SameSite=Strict$/;
 
+// Desde a Etapa 8 o login também entrega o cookie de aparelho: o de sessão é
+// procurado pelo nome.
+const sessionCookieOf = (header: unknown): string =>
+  (Array.isArray(header) ? header : [header])
+    .map(String)
+    .find((cookie) => cookie.startsWith("__Host-session=")) ?? "";
+
 describe("POST /auth/sign-in", () => {
   let container: StartedPostgreSqlContainer | undefined;
   let valkey: StartedValkey | undefined;
@@ -68,7 +75,7 @@ describe("POST /auth/sign-in", () => {
     expect(response?.statusCode).toBe(204);
     expect(response?.body).toBe("");
     const token = sessionSetCookie.exec(
-      String(response?.headers["set-cookie"]),
+      sessionCookieOf(response?.headers["set-cookie"]),
     )?.[1];
     expect(token).toBeDefined();
     const session = await app?.get(SessionStore).resolve(token ?? "");
@@ -89,7 +96,9 @@ describe("POST /auth/sign-in", () => {
     );
 
     expect(response?.statusCode).toBe(204);
-    expect(String(response?.headers["set-cookie"])).toMatch(sessionSetCookie);
+    expect(sessionCookieOf(response?.headers["set-cookie"])).toMatch(
+      sessionSetCookie,
+    );
   });
 
   it("rejects a wrong password with 401 and records the failure", async () => {

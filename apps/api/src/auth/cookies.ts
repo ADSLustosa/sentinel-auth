@@ -72,3 +72,14 @@ export function webauthnCookie(token: string, maxAgeSeconds: number): string {
 export function clearedWebauthnCookie(): string {
   return `${WEBAUTHN_COOKIE}=; ${ATTRIBUTES}; Max-Age=0`;
 }
+
+/** Cookie de aparelho: um sinal do motor de risco, não uma credencial. */
+export const DEVICE_COOKIE = "__Host-device";
+const DEVICE_MAX_AGE = 365 * 24 * 60 * 60;
+
+export function deviceCookie(token: string): string {
+  if (!TOKEN.test(token)) {
+    throw new Error("Device token must be base64url");
+  }
+  return `${DEVICE_COOKIE}=${token}; ${ATTRIBUTES}; Max-Age=${DEVICE_MAX_AGE}`;
+}

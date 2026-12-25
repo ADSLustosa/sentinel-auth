@@ -17,6 +17,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { z } from "zod";
+import { PrismaService } from "../database/prisma.service.ts";
 import { CHALLENGE_TTL_SECONDS } from "../mfa/mfa-challenge-store.ts";
 import { RateLimitUnavailableError } from "../rate-limit/sliding-window.ts";
 import { SessionStore } from "../sessions/session-store.ts";
@@ -24,6 +25,7 @@ import { BreachCheckUnavailableError } from "./breached-password.ts";
 import {
   clearedMfaCookie,
   clearedSessionCookie,
+  deviceCookie,
   MFA_COOKIE,
   mfaChallengeCookie,
   readCookie,
@@ -32,10 +34,10 @@ import {
 } from "./cookies.ts";
 import {
   type ClientRequest,
+  clientOf,
   type HeaderReply,
   requireSession,
   type StatusReply,
-  userAgentOf,
 } from "./require-session.ts";
 import {
   type SecondFactorSignInResult,
@@ -50,6 +52,17 @@ const credentialsBody = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
   password: z.string(),
 });
+
+/** Uma tentativa de login como o próprio usuário a vê. */
+interface ActivityEvent {
+  readonly createdAt: string;
+  readonly ipAddress: string;
+  readonly userAgent: string | null;
+  readonly outcome: string;
+  readonly riskScore: number | null;
+  readonly riskDecision: string | null;
+  readonly riskReasons: string[];
+}
 
 // ID público de sessão: 16 bytes em base64url.
 const SESSION_ID = /^[A-Za-z0-9_-]{22}$/;
@@ -72,6 +85,7 @@ export class AuthController {
     private readonly signUpService: SignUpService,
     private readonly signInService: SignInService,
     private readonly sessions: SessionStore,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Post("sign-up")
@@ -118,10 +132,11 @@ export class AuthController {
     }
 
     const result: SignInResult = await this.failClosed(() =>
-      this.signInService.signIn(parsed.data.email, parsed.data.password, {
-        ipAddress: request.ip,
-        userAgent: userAgentOf(request),
-      }),
+      this.signInService.signIn(
+        parsed.data.email,
+        parsed.data.password,
+        clientOf(request),
+      ),
     );
     if (result.kind === "limited") {
       // Retry-After diz ao cliente quando tentar de novo, em segundos.
@@ -143,7 +158,10 @@ export class AuthController {
       reply.code(202);
       return { status: "mfa_required" };
     }
-    reply.header("set-cookie", sessionCookie(result.token));
+    reply.header("set-cookie", [
+      sessionCookie(result.token),
+      deviceCookie(result.deviceToken),
+    ]);
     return undefined;
   }
 
@@ -166,7 +184,7 @@ export class AuthController {
             this.signInService.completeSecondFactor(
               challenge,
               parsed.data.code,
-              { ipAddress: request.ip, userAgent: userAgentOf(request) },
+              clientOf(request),
             ),
           );
     switch (result.kind) {
@@ -185,6 +203,7 @@ export class AuthController {
         reply.header("set-cookie", [
           clearedMfaCookie(),
           sessionCookie(result.token),
+          deviceCookie(result.deviceToken),
         ]);
     }
   }
@@ -196,6 +215,34 @@ export class AuthController {
   ): Promise<{ userId: string }> {
     const session = await requireSession(this.sessions, request, reply);
     return { userId: session.userId };
+  }
+
+  @Get("activity")
+  async activity(
+    @Req() request: ClientRequest,
+    @Res({ passthrough: true }) reply: HeaderReply,
+  ): Promise<{ events: ActivityEvent[] }> {
+    const session = await requireSession(this.sessions, request, reply);
+    const rows = await this.prisma.loginEvent.findMany({
+      where: { userId: session.userId },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      select: {
+        createdAt: true,
+        ipAddress: true,
+        userAgent: true,
+        outcome: true,
+        riskScore: true,
+        riskDecision: true,
+        riskReasons: true,
+      },
+    });
+    return {
+      events: rows.map((row) => ({
+        ...row,
+        createdAt: row.createdAt.toISOString(),
+      })),
+    };
   }
 
   @Get("sessions")
