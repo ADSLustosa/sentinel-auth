@@ -4,6 +4,7 @@ import { PrismaService } from "../database/prisma.service.ts";
 import { IncidentService } from "../incidents/incident.service.ts";
 import { MfaService } from "../mfa/mfa.service.ts";
 import { MfaChallengeStore } from "../mfa/mfa-challenge-store.ts";
+import { MetricsService } from "../observability/metrics.service.ts";
 import {
   SlidingWindowLimiter,
   type WindowRule,
@@ -82,6 +83,7 @@ export class SignInService implements OnModuleInit {
     private readonly challenges: MfaChallengeStore,
     private readonly risk: RiskService,
     private readonly incidents: IncidentService,
+    private readonly metrics: MetricsService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -261,6 +263,12 @@ export class SignInService implements OnModuleInit {
     outcome: "SUCCEEDED" | "FAILED" | "MFA_PENDING" | "MFA_FAILED" | "BLOCKED",
     risk?: RiskAssessment,
   ): Promise<void> {
+    this.metrics.increment("sentinel_sign_in_attempts_total", { outcome });
+    if (risk !== undefined) {
+      this.metrics.increment("sentinel_risk_decisions_total", {
+        decision: risk.decision,
+      });
+    }
     await this.prisma.loginEvent.create({
       data: {
         userId,
@@ -287,6 +295,9 @@ export class SignInService implements OnModuleInit {
     retryAfterSeconds: number,
     client: SignInClient,
   ): Promise<SignInResult> {
+    this.metrics.increment("sentinel_sign_in_attempts_total", {
+      outcome: "RATE_LIMITED",
+    });
     await this.prisma.loginEvent.create({
       data: {
         userId: null,
