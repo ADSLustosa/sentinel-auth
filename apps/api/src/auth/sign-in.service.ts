@@ -86,16 +86,13 @@ export class SignInService implements OnModuleInit {
       failures.allowed ? PER_IP : DEFENSE_PER_IP,
     );
     if (!byIp.allowed) {
-      return { kind: "limited", retryAfterSeconds: byIp.retryAfterSeconds };
+      return this.limited(byIp.retryAfterSeconds, client);
     }
     // Só confere: quem conta as falhas da conta é a senha errada, lá embaixo.
     const account = accountKey(email);
     const byAccount = await this.limiter.peek(account, PER_ACCOUNT_FAILURES);
     if (!byAccount.allowed) {
-      return {
-        kind: "limited",
-        retryAfterSeconds: byAccount.retryAfterSeconds,
-      };
+      return this.limited(byAccount.retryAfterSeconds, client);
     }
 
     // Mesma normalização do cadastro: "４２" e "42" são a mesma senha.
@@ -137,6 +134,25 @@ export class SignInService implements OnModuleInit {
       userAgent: client.userAgent ?? null,
     });
     return { kind: "signed-in", token };
+  }
+
+  /**
+   * Registra a tentativa barrada e devolve o resultado. Sem buscar a conta:
+   * durante um ataque, cada tentativa barrada custa uma única escrita.
+   */
+  private async limited(
+    retryAfterSeconds: number,
+    client: SignInClient,
+  ): Promise<SignInResult> {
+    await this.prisma.loginEvent.create({
+      data: {
+        userId: null,
+        ipAddress: client.ipAddress,
+        userAgent: client.userAgent ?? null,
+        outcome: "RATE_LIMITED",
+      },
+    });
+    return { kind: "limited", retryAfterSeconds };
   }
 
   private alertDefenseMode(): void {
