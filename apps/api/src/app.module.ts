@@ -11,6 +11,7 @@ import { PrismaService } from "./database/prisma.service.ts";
 import { HealthController } from "./health/health.controller.ts";
 import { MfaController } from "./mfa/mfa.controller.ts";
 import { MfaService } from "./mfa/mfa.service.ts";
+import { MfaChallengeStore } from "./mfa/mfa-challenge-store.ts";
 import { SlidingWindowLimiter } from "./rate-limit/sliding-window.ts";
 import { SessionStore } from "./sessions/session-store.ts";
 import { ValkeyService } from "./sessions/valkey.service.ts";
@@ -43,6 +44,11 @@ export class AppModule {
           provide: SlidingWindowLimiter,
           useFactory: (valkey: ValkeyService) =>
             new SlidingWindowLimiter(valkey),
+          inject: [ValkeyService],
+        },
+        {
+          provide: MfaChallengeStore,
+          useFactory: (valkey: ValkeyService) => new MfaChallengeStore(valkey),
           inject: [ValkeyService],
         },
         SignInService,

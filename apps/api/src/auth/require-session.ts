@@ -12,7 +12,12 @@ export interface ClientRequest {
 }
 
 export interface HeaderReply {
-  header(name: string, value: string): unknown;
+  header(name: string, value: string | string[]): unknown;
+}
+
+/** Resposta em que a rota também escolhe o status (o padrão vem de @HttpCode). */
+export interface StatusReply extends HeaderReply {
+  code(statusCode: number): unknown;
 }
 
 /**

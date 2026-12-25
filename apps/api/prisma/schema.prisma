@@ -69,6 +69,10 @@ enum LoginOutcome {
   FAILED
   /// Barrada pelo rate limit antes de conferir a senha (Etapa 6).
   RATE_LIMITED
+  /// Senha certa; falta o segundo fator (Etapa 7).
+  MFA_PENDING
+  /// Código de segundo fator errado (Etapa 7).
+  MFA_FAILED
 
   @@map("login_outcome")
 }

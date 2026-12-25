@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sobe o build real da API (dist/), confere GET /health, o cadastro, a
-# checagem de Origin, o login sem Valkey, as rotas de sessão (inclusive listar
-# e revogar) e o desligamento gracioso.
+# checagem de Origin, o login sem Valkey, o segundo fator, as rotas de sessão
+# (inclusive listar e revogar) e o desligamento gracioso.
 set -euo pipefail
 
 port="${SMOKE_PORT:-3999}"
@@ -86,6 +86,24 @@ if [[ "$limited" != '{"error":"rate_limit_unavailable"} 503' ]]; then
   exit 1
 fi
 echo "smoke: POST /auth/sign-in 503 sem Valkey OK"
+
+# Segundo fator sem o cookie do desafio: 401 sem consultar o Valkey. Prova a
+# rota e a fábrica do MfaChallengeStore no build.
+mfa="$(curl -sS -H 'content-type: application/json' -d '{"code":"123456"}' \
+  -w ' %{http_code}' "http://127.0.0.1:${port}/auth/mfa/verify")"
+if [[ "$mfa" != '{"error":"mfa_challenge_expired"} 401' ]]; then
+  echo "smoke: POST /auth/mfa/verify sem desafio respondeu '${mfa}'" >&2
+  exit 1
+fi
+echo "smoke: POST /auth/mfa/verify 401 sem desafio OK"
+
+# Rotas de cadastro do MFA exigem sessão: 401 sem cookie.
+mfa_status="$(curl -sS -w ' %{http_code}' "http://127.0.0.1:${port}/auth/mfa")"
+if [[ "$mfa_status" != '{"error":"unauthenticated"} 401' ]]; then
+  echo "smoke: GET /auth/mfa sem cookie respondeu '${mfa_status}'" >&2
+  exit 1
+fi
+echo "smoke: GET /auth/mfa sem cookie 401 OK"
 
 # Sem cookie, a sessão é 401 sem consultar o Valkey. A rota só responde se o
 # Nest injetou o SessionStore (fábrica do AppModule) no build.

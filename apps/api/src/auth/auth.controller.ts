@@ -17,11 +17,15 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { z } from "zod";
+import { CHALLENGE_TTL_SECONDS } from "../mfa/mfa-challenge-store.ts";
 import { RateLimitUnavailableError } from "../rate-limit/sliding-window.ts";
 import { SessionStore } from "../sessions/session-store.ts";
 import { BreachCheckUnavailableError } from "./breached-password.ts";
 import {
+  clearedMfaCookie,
   clearedSessionCookie,
+  MFA_COOKIE,
+  mfaChallengeCookie,
   readCookie,
   SESSION_COOKIE,
   sessionCookie,
@@ -30,9 +34,14 @@ import {
   type ClientRequest,
   type HeaderReply,
   requireSession,
+  type StatusReply,
   userAgentOf,
 } from "./require-session.ts";
-import { type SignInResult, SignInService } from "./sign-in.service.ts";
+import {
+  type SecondFactorSignInResult,
+  type SignInResult,
+  SignInService,
+} from "./sign-in.service.ts";
 import { type SignUpOutcome, SignUpService } from "./sign-up.service.ts";
 
 // O e-mail chega normalizado ao banco, como o CHECK da tabela users exige.
@@ -101,34 +110,19 @@ export class AuthController {
   async signIn(
     @Body() body: unknown,
     @Req() request: ClientRequest,
-    @Res({ passthrough: true }) reply: HeaderReply,
-  ): Promise<void> {
+    @Res({ passthrough: true }) reply: StatusReply,
+  ): Promise<{ status: "mfa_required" } | undefined> {
     const parsed = credentialsBody.safeParse(body);
     if (!parsed.success) {
       throw new BadRequestException({ error: "invalid_request" });
     }
 
-    let result: SignInResult;
-    try {
-      result = await this.signInService.signIn(
-        parsed.data.email,
-        parsed.data.password,
-        {
-          ipAddress: request.ip,
-          userAgent: userAgentOf(request),
-        },
-      );
-    } catch (error) {
-      if (error instanceof RateLimitUnavailableError) {
-        // Fail closed: sem os contadores, nenhuma senha é conferida. Senão,
-        // derrubar o Valkey liberaria tentativas ilimitadas.
-        this.logger.warn("Rate limiter unavailable");
-        throw new ServiceUnavailableException({
-          error: "rate_limit_unavailable",
-        });
-      }
-      throw error;
-    }
+    const result: SignInResult = await this.failClosed(() =>
+      this.signInService.signIn(parsed.data.email, parsed.data.password, {
+        ipAddress: request.ip,
+        userAgent: userAgentOf(request),
+      }),
+    );
     if (result.kind === "limited") {
       // Retry-After diz ao cliente quando tentar de novo, em segundos.
       reply.header("retry-after", String(result.retryAfterSeconds));
@@ -140,7 +134,59 @@ export class AuthController {
     if (result.kind === "invalid") {
       throw new UnauthorizedException({ error: "invalid_credentials" });
     }
+    if (result.kind === "mfa-required") {
+      // Nenhuma sessão ainda: só o cookie do desafio, que vive 5 minutos.
+      reply.header(
+        "set-cookie",
+        mfaChallengeCookie(result.challengeToken, CHALLENGE_TTL_SECONDS),
+      );
+      reply.code(202);
+      return { status: "mfa_required" };
+    }
     reply.header("set-cookie", sessionCookie(result.token));
+    return undefined;
+  }
+
+  @Post("mfa/verify")
+  @HttpCode(204)
+  async verifySecondFactor(
+    @Body() body: unknown,
+    @Req() request: ClientRequest,
+    @Res({ passthrough: true }) reply: HeaderReply,
+  ): Promise<void> {
+    const parsed = z.object({ code: z.string().max(32) }).safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({ error: "invalid_request" });
+    }
+    const challenge = readCookie(request.headers.cookie, MFA_COOKIE);
+    const result: SecondFactorSignInResult =
+      challenge === undefined
+        ? { kind: "expired" }
+        : await this.failClosed(() =>
+            this.signInService.completeSecondFactor(
+              challenge,
+              parsed.data.code,
+              { ipAddress: request.ip, userAgent: userAgentOf(request) },
+            ),
+          );
+    switch (result.kind) {
+      case "expired":
+        reply.header("set-cookie", clearedMfaCookie());
+        throw new UnauthorizedException({ error: "mfa_challenge_expired" });
+      case "limited":
+        reply.header("retry-after", String(result.retryAfterSeconds));
+        throw new HttpException(
+          { error: "too_many_attempts" },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      case "invalid":
+        throw new UnauthorizedException({ error: "invalid_mfa_code" });
+      case "signed-in":
+        reply.header("set-cookie", [
+          clearedMfaCookie(),
+          sessionCookie(result.token),
+        ]);
+    }
   }
 
   @Get("session")
@@ -216,5 +262,23 @@ export class AuthController {
     }
     // Sempre 204 com o cookie apagado: sair duas vezes não é erro.
     reply.header("set-cookie", clearedSessionCookie());
+  }
+
+  /**
+   * Fail closed: sem os contadores do rate limit, nenhuma senha ou código é
+   * conferido. Senão, derrubar o Valkey liberaria tentativas ilimitadas.
+   */
+  private async failClosed<T>(action: () => Promise<T>): Promise<T> {
+    try {
+      return await action();
+    } catch (error) {
+      if (error instanceof RateLimitUnavailableError) {
+        this.logger.warn("Rate limiter unavailable");
+        throw new ServiceUnavailableException({
+          error: "rate_limit_unavailable",
+        });
+      }
+      throw error;
+    }
   }
 }
