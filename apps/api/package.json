@@ -9,7 +9,8 @@
     "test": "prisma generate && vitest run",
     "start": "node --env-file-if-exists=../../.env dist/main.js",
     "generate": "prisma generate",
-    "db:migrate": "prisma migrate deploy"
+    "db:migrate": "prisma migrate deploy",
+    "admin:grant": "node --env-file-if-exists=../../.env dist/cli/grant-admin.js"
   },
   "devDependencies": {
     "@testcontainers/postgresql": "12.2.2",

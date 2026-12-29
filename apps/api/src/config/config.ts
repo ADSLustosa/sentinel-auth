@@ -75,6 +75,20 @@ export const configSchema = z.object({
     .optional(),
   // Camada 2 do motor de risco (modelo ONNX). "off" deixa só as regras.
   ANOMALY_MODEL: z.enum(["on", "off"]).default("on"),
+  // Camada 3: analista de incidentes com a Claude API. Sem chave, desligado.
+  // A chave nunca aparece em mensagens de erro.
+  ANTHROPIC_API_KEY: z.string().min(1).optional(),
+  ANTHROPIC_MODEL: z
+    .string()
+    .regex(/^[a-z0-9.-]{1,64}$/)
+    .default("claude-haiku-5-5"),
+  ANTHROPIC_BASE_URL: z
+    .url({ protocol: /^https?$/ })
+    .refine(httpsOrLoopback, {
+      message: "must use https (http only on a loopback host)",
+    })
+    .transform((value) => value.replace(/\/+$/, ""))
+    .default("https://api.anthropic.com"),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;

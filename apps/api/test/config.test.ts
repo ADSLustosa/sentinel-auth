@@ -37,6 +37,8 @@ describe("loadConfig", () => {
       MFA_ENCRYPTION_KEY: mfaKeyBytes,
       MFA_ISSUER: "sentinel-auth",
       ANOMALY_MODEL: "on",
+      ANTHROPIC_MODEL: "claude-haiku-5-5",
+      ANTHROPIC_BASE_URL: "https://api.anthropic.com",
     });
   });
 
@@ -62,6 +64,8 @@ describe("loadConfig", () => {
       MFA_ENCRYPTION_KEY: mfaKeyBytes,
       MFA_ISSUER: "Acme Login",
       ANOMALY_MODEL: "on",
+      ANTHROPIC_MODEL: "claude-haiku-5-5",
+      ANTHROPIC_BASE_URL: "https://api.anthropic.com",
     });
   });
 
@@ -83,6 +87,17 @@ describe("loadConfig", () => {
     const { MFA_ENCRYPTION_KEY: _omitted, ...withoutKey } = valid;
 
     expect(errorMessage(withoutKey)).toContain("MFA_ENCRYPTION_KEY");
+  });
+
+  it("never echoes the Anthropic API key", () => {
+    const key = "fake_api_key-".repeat(4);
+    const message = errorMessage({
+      ...valid,
+      ANTHROPIC_API_KEY: key,
+      PORT: "abc",
+    });
+
+    expect(message).not.toContain(key);
   });
 
   it("never echoes a rejected MFA key", () => {
@@ -123,6 +138,8 @@ describe("loadConfig", () => {
     ["WEBAUTHN_RP_ID", "https://example.com"],
     ["WEBAUTHN_RP_ID", "example.com:443"],
     ["ANOMALY_MODEL", "yes"],
+    ["ANTHROPIC_BASE_URL", "http://api.anthropic.com"],
+    ["ANTHROPIC_MODEL", "Claude Model!"],
   ])("rejects %s=%s", (key, value) => {
     expect(() => loadConfig({ ...valid, [key]: value })).toThrow(
       /Invalid configuration/,

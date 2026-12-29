@@ -9,6 +9,9 @@ import { BREACH_CHECKER, SignUpService } from "./auth/sign-up.service.ts";
 import { APP_CONFIG, type AppConfig } from "./config/config.ts";
 import { PrismaService } from "./database/prisma.service.ts";
 import { HealthController } from "./health/health.controller.ts";
+import { AdminController } from "./incidents/admin.controller.ts";
+import { AnalystService } from "./incidents/analyst.service.ts";
+import { IncidentService } from "./incidents/incident.service.ts";
 import { MfaController } from "./mfa/mfa.controller.ts";
 import { MfaService } from "./mfa/mfa.service.ts";
 import { MfaChallengeStore } from "./mfa/mfa-challenge-store.ts";
@@ -31,6 +34,7 @@ export class AppModule {
         AuthController,
         MfaController,
         PasskeyController,
+        AdminController,
       ],
       providers: [
         { provide: APP_CONFIG, useValue: config },
@@ -66,6 +70,8 @@ export class AppModule {
         PasskeyService,
         RiskService,
         AnomalyModelLoader,
+        IncidentService,
+        AnalystService,
         // Guard global: vale para toda rota, inclusive as que ainda virão.
         { provide: APP_GUARD, useClass: OriginGuard },
       ],
