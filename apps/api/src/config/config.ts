@@ -46,9 +46,40 @@ export const configSchema = z.object({
     })
     .transform((value) => value.replace(/\/+$/, ""))
     .default("https://api.pwnedpasswords.com"),
+  // Chave AES-256 (32 bytes em base64) que cifra os segredos TOTP no banco.
+  // Sem padrão: gere com `openssl rand -base64 32` e guarde fora do banco.
+  MFA_ENCRYPTION_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/, { message: "must be base64" })
+    .transform((value) => Buffer.from(value, "base64"))
+    .refine((key) => key.length === 32, { message: "must decode to 32 bytes" }),
+  // Nome que o app autenticador mostra ao lado da conta. Sem ":" (separador
+  // do rótulo no otpauth URI).
+  MFA_ISSUER: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[^:]+$/, { message: "must not contain a colon" })
+    .default("sentinel-auth"),
+  // Domínio das passkeys (RP ID). Sem valor, vale o host da APP_ORIGIN. Pode
+  // ser o domínio registrável acima dele (ex.: example.com para
+  // app.example.com), nunca outro domínio: o navegador recusaria.
+  WEBAUTHN_RP_ID: z
+    .string()
+    .regex(
+      /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/,
+      {
+        message: "must be a lowercase host name",
+      },
+    )
+    .optional(),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;
+
+/** RP ID efetivo das passkeys: o configurado ou o host da APP_ORIGIN. */
+export const webauthnRpId = (config: AppConfig): string =>
+  config.WEBAUTHN_RP_ID ?? new URL(config.APP_ORIGIN).hostname;
 
 export function loadConfig(
   env: Readonly<Record<string, string | undefined>>,

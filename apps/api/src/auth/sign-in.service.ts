@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import { PrismaService } from "../database/prisma.service.ts";
+import { MfaService } from "../mfa/mfa.service.ts";
+import { MfaChallengeStore } from "../mfa/mfa-challenge-store.ts";
 import {
   SlidingWindowLimiter,
   type WindowRule,
@@ -36,6 +38,13 @@ const accountKey = (email: string): string =>
 
 export type SignInResult =
   | { readonly kind: "signed-in"; readonly token: string }
+  | { readonly kind: "mfa-required"; readonly challengeToken: string }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "limited"; readonly retryAfterSeconds: number };
+
+export type SecondFactorSignInResult =
+  | { readonly kind: "signed-in"; readonly token: string }
+  | { readonly kind: "expired" }
   | { readonly kind: "invalid" }
   | { readonly kind: "limited"; readonly retryAfterSeconds: number };
 
@@ -57,6 +66,8 @@ export class SignInService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly sessions: SessionStore,
     private readonly limiter: SlidingWindowLimiter,
+    private readonly mfa: MfaService,
+    private readonly challenges: MfaChallengeStore,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -112,15 +123,15 @@ export class SignInService implements OnModuleInit {
       valid = matches && stored !== undefined;
     }
 
-    await this.prisma.loginEvent.create({
-      data: {
-        userId: user?.id ?? null,
-        ipAddress: client.ipAddress,
-        // exactOptionalPropertyTypes: "sem valor" no banco é null, não undefined.
-        userAgent: client.userAgent ?? null,
-        outcome: valid ? "SUCCEEDED" : "FAILED",
-      },
-    });
+    // Senha certa de uma conta com MFA: a sessão só abre depois do código.
+    const needsMfa =
+      valid && user !== null && (await this.mfa.isEnabled(user.id));
+
+    await this.recordAttempt(
+      user?.id ?? null,
+      client,
+      !valid ? "FAILED" : needsMfa ? "MFA_PENDING" : "SUCCEEDED",
+    );
 
     if (!valid || user === null) {
       await Promise.all([
@@ -129,11 +140,95 @@ export class SignInService implements OnModuleInit {
       ]);
       return { kind: "invalid" };
     }
+    if (needsMfa) {
+      return {
+        kind: "mfa-required",
+        challengeToken: await this.challenges.create(user.id),
+      };
+    }
     const token = await this.sessions.create(user.id, {
       ipAddress: client.ipAddress,
       userAgent: client.userAgent ?? null,
     });
     return { kind: "signed-in", token };
+  }
+
+  /**
+   * Segunda etapa: confere o código do desafio aberto pela senha. O desafio
+   * conta tentativas e vale uma vez; os códigos errados também contam no
+   * limite da conta, entre desafios.
+   */
+  async completeSecondFactor(
+    challengeToken: string,
+    code: string,
+    client: SignInClient,
+  ): Promise<SecondFactorSignInResult> {
+    const userId = await this.challenges.attempt(challengeToken);
+    if (userId === null) {
+      return { kind: "expired" };
+    }
+    const result = await this.mfa.verifySecondFactor(userId, code);
+    if (result.kind === "limited") {
+      return result;
+    }
+    if (result.kind === "invalid") {
+      await this.recordAttempt(userId, client, "MFA_FAILED");
+      return { kind: "invalid" };
+    }
+    // Duas requisições com o mesmo desafio: só a primeira abre sessão.
+    if (!(await this.challenges.consume(challengeToken))) {
+      return { kind: "expired" };
+    }
+    await this.recordAttempt(userId, client, "SUCCEEDED");
+    const token = await this.sessions.create(userId, {
+      ipAddress: client.ipAddress,
+      userAgent: client.userAgent ?? null,
+    });
+    return { kind: "signed-in", token };
+  }
+
+  /**
+   * Login com passkey: o limite por IP vale aqui também, e a tentativa fica
+   * registrada como qualquer outra. `verify` confere a assinatura e devolve o
+   * dono da passkey, ou null.
+   */
+  async signInWithPasskey(
+    verify: () => Promise<string | null>,
+    client: SignInClient,
+  ): Promise<SignInResult> {
+    const byIp = await this.limiter.consume(
+      `sign-in:ip:${client.ipAddress}`,
+      PER_IP,
+    );
+    if (!byIp.allowed) {
+      return this.limited(byIp.retryAfterSeconds, client);
+    }
+    const userId = await verify();
+    await this.recordAttempt(userId, client, userId ? "SUCCEEDED" : "FAILED");
+    if (userId === null) {
+      return { kind: "invalid" };
+    }
+    const token = await this.sessions.create(userId, {
+      ipAddress: client.ipAddress,
+      userAgent: client.userAgent ?? null,
+    });
+    return { kind: "signed-in", token };
+  }
+
+  private async recordAttempt(
+    userId: string | null,
+    client: SignInClient,
+    outcome: "SUCCEEDED" | "FAILED" | "MFA_PENDING" | "MFA_FAILED",
+  ): Promise<void> {
+    await this.prisma.loginEvent.create({
+      data: {
+        userId,
+        ipAddress: client.ipAddress,
+        // exactOptionalPropertyTypes: "sem valor" no banco é null, não undefined.
+        userAgent: client.userAgent ?? null,
+        outcome,
+      },
+    });
   }
 
   /**
