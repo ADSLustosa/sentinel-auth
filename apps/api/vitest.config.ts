@@ -7,6 +7,9 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
     environment: "node",
+    // Com todos os arquivos em paralelo, os hashes Argon2id do arranque
+    // disputam as 4 threads do libuv e o primeiro login pode passar de 5 s.
+    testTimeout: 15_000,
     env: {
       // O Testcontainers sobe o Ryuk, que apaga contêineres órfãos, pela
       // tag; aqui ele fica fixado pelo digest, como as outras imagens.
