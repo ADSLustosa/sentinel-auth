@@ -162,7 +162,7 @@ const copy: Record<"en" | "pt-BR", Copy> = {
     arch: {
       eyebrow: "ARCHITECTURE",
       title: "Where each request goes",
-      desc: "Architecture of sentinel-auth. A React admin console calls a NestJS API, which keeps accounts and login events in PostgreSQL, sessions and rate limits in Valkey, and asks a risk engine for a score. An LLM analyst summarizes incidents asynchronously. Built parts are marked live; the others show the roadmap stage that delivers them.",
+      desc: "Architecture of sentinel-auth. A React security console calls a NestJS API, which keeps accounts and login events in PostgreSQL, sessions and rate limits in Valkey, and asks a risk engine for a score. An LLM analyst summarizes incidents asynchronously. Built parts are marked live; the others show the roadmap stage that delivers them.",
       legend: { live: "built", planned: "planned · roadmap stage" },
       live: "LIVE",
       stage: "STAGE",
@@ -170,7 +170,7 @@ const copy: Record<"en" | "pt-BR", Copy> = {
       nodes: {
         web: {
           tech: "apps/web",
-          title: "Admin console",
+          title: "Security console",
           detail: ["React + Vite", "sessions, incidents"],
         },
         api: {
@@ -275,7 +275,7 @@ const copy: Record<"en" | "pt-BR", Copy> = {
     arch: {
       eyebrow: "ARQUITETURA",
       title: "Por onde passa cada requisição",
-      desc: "Arquitetura do sentinel-auth. Um painel do admin em React chama uma API NestJS, que guarda contas e eventos de login no PostgreSQL, sessões e limites de taxa no Valkey, e pede uma nota a um motor de risco. Um analista com LLM resume os incidentes de forma assíncrona. As partes prontas aparecem como prontas; as outras mostram a etapa do roadmap que as entrega.",
+      desc: "Arquitetura do sentinel-auth. Um painel de segurança em React chama uma API NestJS, que guarda contas e eventos de login no PostgreSQL, sessões e limites de taxa no Valkey, e pede uma nota a um motor de risco. Um analista com LLM resume os incidentes de forma assíncrona. As partes prontas aparecem como prontas; as outras mostram a etapa do roadmap que as entrega.",
       legend: { live: "pronto", planned: "planejado · etapa do roadmap" },
       live: "PRONTO",
       stage: "ETAPA",
@@ -283,7 +283,7 @@ const copy: Record<"en" | "pt-BR", Copy> = {
       nodes: {
         web: {
           tech: "apps/web",
-          title: "Painel do admin",
+          title: "Painel de segurança",
           detail: ["React + Vite", "sessões, incidentes"],
         },
         api: {
@@ -822,11 +822,11 @@ function architecture(c: Copy): string {
 
   // Posições: console à esquerda, API no centro, dados à direita,
   // motor de risco abaixo da API e analista abaixo dos dados.
-  const web = { x: 32, y: 178, w: 236, h: 160 };
-  const api = { x: 328, y: 160, w: 300, h: 192 };
+  const web = { x: 32, y: 178, w: 256, h: 160 };
+  const api = { x: 348, y: 160, w: 300, h: 192 };
   const pg = { x: 760, y: 130, w: 328, h: 122 };
   const vk = { x: 760, y: 268, w: 328, h: 122 };
-  const risk = { x: 328, y: 394, w: 300, h: 160 };
+  const risk = { x: 348, y: 394, w: 300, h: 160 };
   const llm = { x: 760, y: 412, w: 328, h: 122 };
 
   const edge = (
