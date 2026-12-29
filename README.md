@@ -221,12 +221,12 @@ The project was delivered in twelve reviewed stages, each one a pull request wit
 | 4     | Sign-up with Argon2id and breached password check                                        | [#19](https://github.com/ADSLustosa/sentinel-auth/pull/19)                                                             |
 | 5     | Sign-in, sessions, `__Host-` cookies, session listing and revocation                     | [#21](https://github.com/ADSLustosa/sentinel-auth/pull/21), [#24](https://github.com/ADSLustosa/sentinel-auth/pull/24) |
 | 6     | Distributed rate limiting and credential stuffing defense                                | [#26](https://github.com/ADSLustosa/sentinel-auth/pull/26)                                                             |
-| 7     | Two-step verification (TOTP, recovery codes) and passkeys                                | `feat/mfa`                                                                                                             |
-| 8     | Risk engine v1: rules, risk score, device memory, step-up                                | `feat/risk-engine`                                                                                                     |
-| 9     | Risk engine v2: ONNX anomaly model with evaluation metrics                               | `feat/anomaly-model`                                                                                                   |
-| 10    | Admin roles, incidents and the LLM analyst                                               | `feat/incident-analyst`                                                                                                |
-| 11    | React security console                                                                   | `feat/web-console`                                                                                                     |
-| 12    | End-to-end tests, observability, trusted proxies, documentation and the `v1.0.0` release | `feat/release-hardening`                                                                                               |
+| 7     | Two-step verification (TOTP, recovery codes) and passkeys                                | [#33](https://github.com/ADSLustosa/sentinel-auth/pull/33)                                                             |
+| 8     | Risk engine v1: rules, risk score, device memory, step-up                                | [#34](https://github.com/ADSLustosa/sentinel-auth/pull/34)                                                             |
+| 9     | Risk engine v2: ONNX anomaly model with evaluation metrics                               | [#35](https://github.com/ADSLustosa/sentinel-auth/pull/35)                                                             |
+| 10    | Admin roles, incidents and the LLM analyst                                               | [#36](https://github.com/ADSLustosa/sentinel-auth/pull/36)                                                             |
+| 11    | React security console                                                                   | [#37](https://github.com/ADSLustosa/sentinel-auth/pull/37)                                                             |
+| 12    | End-to-end tests, observability, trusted proxies, documentation and the `v1.0.0` release | [#39](https://github.com/ADSLustosa/sentinel-auth/pull/39)                                                             |
 
 ---
 
