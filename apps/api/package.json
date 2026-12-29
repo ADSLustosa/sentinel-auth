@@ -22,7 +22,7 @@
   "dependencies": {
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.7.4",
-    "@nestjs/platform-fastify": "12.6.3",
+    "@nestjs/platform-fastify": "12.7.4",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "@simplewebauthn/server": "14.2.1",
