@@ -7,6 +7,7 @@ import {
   SlidingWindowLimiter,
   type WindowRule,
 } from "../rate-limit/sliding-window.ts";
+import { type RiskAssessment, RiskService } from "../risk/risk.service.ts";
 import { SessionStore } from "../sessions/session-store.ts";
 import { hashPassword, verifyPassword } from "./password-hasher.ts";
 import { MAX_PASSWORD_LENGTH } from "./password-policy.ts";
@@ -37,13 +38,21 @@ const accountKey = (email: string): string =>
   `sign-in:account:${createHash("sha256").update(email).digest("base64url")}`;
 
 export type SignInResult =
-  | { readonly kind: "signed-in"; readonly token: string }
+  | {
+      readonly kind: "signed-in";
+      readonly token: string;
+      readonly deviceToken: string;
+    }
   | { readonly kind: "mfa-required"; readonly challengeToken: string }
   | { readonly kind: "invalid" }
   | { readonly kind: "limited"; readonly retryAfterSeconds: number };
 
 export type SecondFactorSignInResult =
-  | { readonly kind: "signed-in"; readonly token: string }
+  | {
+      readonly kind: "signed-in";
+      readonly token: string;
+      readonly deviceToken: string;
+    }
   | { readonly kind: "expired" }
   | { readonly kind: "invalid" }
   | { readonly kind: "limited"; readonly retryAfterSeconds: number };
@@ -52,6 +61,8 @@ export type SecondFactorSignInResult =
 export interface SignInClient {
   readonly ipAddress: string;
   readonly userAgent: string | undefined;
+  /** Cookie de aparelho, se veio: um sinal do motor de risco. */
+  readonly deviceToken?: string | undefined;
 }
 
 @Injectable()
@@ -68,6 +79,7 @@ export class SignInService implements OnModuleInit {
     private readonly limiter: SlidingWindowLimiter,
     private readonly mfa: MfaService,
     private readonly challenges: MfaChallengeStore,
+    private readonly risk: RiskService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -123,34 +135,47 @@ export class SignInService implements OnModuleInit {
       valid = matches && stored !== undefined;
     }
 
-    // Senha certa de uma conta com MFA: a sessão só abre depois do código.
-    const needsMfa =
-      valid && user !== null && (await this.mfa.isEnabled(user.id));
-
-    await this.recordAttempt(
-      user?.id ?? null,
-      client,
-      !valid ? "FAILED" : needsMfa ? "MFA_PENDING" : "SUCCEEDED",
-    );
-
     if (!valid || user === null) {
+      await this.recordAttempt(user?.id ?? null, client, "FAILED");
       await Promise.all([
         this.limiter.add(account, PER_ACCOUNT_FAILURES),
         this.limiter.add(GLOBAL_KEY, GLOBAL_FAILURES),
       ]);
       return { kind: "invalid" };
     }
-    if (needsMfa) {
+
+    // Senha certa: o motor de risco decide o próximo passo.
+    const assessment = await this.risk.assess({
+      userId: user.id,
+      ipAddress: client.ipAddress,
+      deviceToken: client.deviceToken,
+      defenseMode: !failures.allowed,
+    });
+    if (assessment.decision === "BLOCK") {
+      // Mesma resposta de uma senha errada: o bloqueio não confirma a senha.
+      await this.recordAttempt(user.id, client, "BLOCKED", assessment);
+      await this.limiter.add(account, PER_ACCOUNT_FAILURES);
+      return { kind: "invalid" };
+    }
+    // Conta com MFA: a sessão só abre depois do código, qualquer que seja o
+    // risco. Sem MFA, um pedido de step-up não tem como ser atendido: o login
+    // passa, mas o motivo fica registrado para o painel de segurança.
+    if (await this.mfa.isEnabled(user.id)) {
+      await this.recordAttempt(user.id, client, "MFA_PENDING", assessment);
       return {
         kind: "mfa-required",
         challengeToken: await this.challenges.create(user.id),
       };
     }
-    const token = await this.sessions.create(user.id, {
-      ipAddress: client.ipAddress,
-      userAgent: client.userAgent ?? null,
-    });
-    return { kind: "signed-in", token };
+    const recorded =
+      assessment.decision === "STEP_UP"
+        ? {
+            ...assessment,
+            reasons: [...assessment.reasons, "no_second_factor"],
+          }
+        : assessment;
+    await this.recordAttempt(user.id, client, "SUCCEEDED", recorded);
+    return this.openSession(user.id, client);
   }
 
   /**
@@ -180,11 +205,7 @@ export class SignInService implements OnModuleInit {
       return { kind: "expired" };
     }
     await this.recordAttempt(userId, client, "SUCCEEDED");
-    const token = await this.sessions.create(userId, {
-      ipAddress: client.ipAddress,
-      userAgent: client.userAgent ?? null,
-    });
-    return { kind: "signed-in", token };
+    return this.openSession(userId, client);
   }
 
   /**
@@ -208,17 +229,30 @@ export class SignInService implements OnModuleInit {
     if (userId === null) {
       return { kind: "invalid" };
     }
+    return this.openSession(userId, client);
+  }
+
+  /** Abre a sessão e lembra o aparelho (devolve o cookie de aparelho). */
+  private async openSession(
+    userId: string,
+    client: SignInClient,
+  ): Promise<{ kind: "signed-in"; token: string; deviceToken: string }> {
     const token = await this.sessions.create(userId, {
       ipAddress: client.ipAddress,
       userAgent: client.userAgent ?? null,
     });
-    return { kind: "signed-in", token };
+    const deviceToken = await this.risk.rememberDevice(
+      userId,
+      client.deviceToken,
+    );
+    return { kind: "signed-in", token, deviceToken };
   }
 
   private async recordAttempt(
     userId: string | null,
     client: SignInClient,
-    outcome: "SUCCEEDED" | "FAILED" | "MFA_PENDING" | "MFA_FAILED",
+    outcome: "SUCCEEDED" | "FAILED" | "MFA_PENDING" | "MFA_FAILED" | "BLOCKED",
+    risk?: RiskAssessment,
   ): Promise<void> {
     await this.prisma.loginEvent.create({
       data: {
@@ -227,6 +261,13 @@ export class SignInService implements OnModuleInit {
         // exactOptionalPropertyTypes: "sem valor" no banco é null, não undefined.
         userAgent: client.userAgent ?? null,
         outcome,
+        ...(risk === undefined
+          ? {}
+          : {
+              riskScore: risk.score,
+              riskReasons: risk.reasons,
+              riskDecision: risk.decision,
+            }),
       },
     });
   }

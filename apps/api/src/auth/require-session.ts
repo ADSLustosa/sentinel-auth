@@ -1,6 +1,11 @@
 import { UnauthorizedException } from "@nestjs/common";
 import type { Session, SessionStore } from "../sessions/session-store.ts";
-import { clearedSessionCookie, readCookie, SESSION_COOKIE } from "./cookies.ts";
+import {
+  clearedSessionCookie,
+  DEVICE_COOKIE,
+  readCookie,
+  SESSION_COOKIE,
+} from "./cookies.ts";
 
 // Só o que as rotas usam da requisição e da resposta do Fastify.
 export interface ClientRequest {
@@ -41,6 +46,13 @@ export async function requireSession(
   }
   return session;
 }
+
+/** Quem fez a requisição: IP, User-Agent (até 512) e o cookie de aparelho. */
+export const clientOf = (request: ClientRequest) => ({
+  ipAddress: request.ip,
+  userAgent: userAgentOf(request),
+  deviceToken: readCookie(request.headers.cookie, DEVICE_COOKIE),
+});
 
 /** User-Agent como a coluna aceita: até 512 caracteres. */
 export const userAgentOf = (request: ClientRequest): string | undefined =>

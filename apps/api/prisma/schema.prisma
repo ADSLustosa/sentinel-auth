@@ -22,6 +22,7 @@ model User {
   totpCredential     TotpCredential?
   recoveryCodes      RecoveryCode[]
   passkeys           WebauthnCredential[]
+  knownDevices       KnownDevice[]
   loginEvents        LoginEvent[]
 
   @@map("users")
@@ -92,21 +93,48 @@ enum LoginOutcome {
   MFA_PENDING
   /// Código de segundo fator errado (Etapa 7).
   MFA_FAILED
+  /// Senha certa, barrada pelo motor de risco (Etapa 8).
+  BLOCKED
 
   @@map("login_outcome")
 }
 
+model KnownDevice {
+  userId     String   @map("user_id") @db.Uuid
+  /// SHA-256 (base64url) do cookie de aparelho; o cookie em si não é guardado.
+  deviceHash String   @map("device_hash") @db.Char(43)
+  firstSeen  DateTime @default(now()) @map("first_seen") @db.Timestamptz(3)
+  lastSeen   DateTime @default(now()) @map("last_seen") @db.Timestamptz(3)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, deviceHash])
+  @@map("known_devices")
+}
+
+enum RiskDecision {
+  ALLOW
+  STEP_UP
+  BLOCK
+
+  @@map("risk_decision")
+}
+
 model LoginEvent {
-  id        String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  id           String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
   /// Nulo quando o e-mail tentado não pertence a nenhum usuário.
-  userId    String?      @map("user_id") @db.Uuid
-  ipAddress String       @map("ip_address") @db.Inet
-  userAgent String?      @map("user_agent") @db.VarChar(512)
-  outcome   LoginOutcome
-  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  user      User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId       String?       @map("user_id") @db.Uuid
+  ipAddress    String        @map("ip_address") @db.Inet
+  userAgent    String?       @map("user_agent") @db.VarChar(512)
+  outcome      LoginOutcome
+  /// Nota de risco (0 a 100); só existe quando a senha conferiu (Etapa 8).
+  riskScore    Int?          @map("risk_score") @db.SmallInt
+  riskReasons  String[]      @default([]) @map("risk_reasons")
+  riskDecision RiskDecision? @map("risk_decision")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
   @@index([ipAddress, createdAt])
+  @@index([userId, outcome, createdAt])
   @@map("login_events")
 }
