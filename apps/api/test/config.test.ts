@@ -36,6 +36,7 @@ describe("loadConfig", () => {
       PWNED_PASSWORDS_URL: "https://api.pwnedpasswords.com",
       MFA_ENCRYPTION_KEY: mfaKeyBytes,
       MFA_ISSUER: "sentinel-auth",
+      ANOMALY_MODEL: "on",
     });
   });
 
@@ -60,6 +61,7 @@ describe("loadConfig", () => {
       PWNED_PASSWORDS_URL: "http://127.0.0.1:8787",
       MFA_ENCRYPTION_KEY: mfaKeyBytes,
       MFA_ISSUER: "Acme Login",
+      ANOMALY_MODEL: "on",
     });
   });
 
@@ -120,6 +122,7 @@ describe("loadConfig", () => {
     ["WEBAUTHN_RP_ID", "Example.com"],
     ["WEBAUTHN_RP_ID", "https://example.com"],
     ["WEBAUTHN_RP_ID", "example.com:443"],
+    ["ANOMALY_MODEL", "yes"],
   ])("rejects %s=%s", (key, value) => {
     expect(() => loadConfig({ ...valid, [key]: value })).toThrow(
       /Invalid configuration/,

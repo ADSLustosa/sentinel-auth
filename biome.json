@@ -6,7 +6,12 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!assets/*.svg"]
+    "includes": [
+      "**",
+      "!assets/*.svg",
+      "!apps/api/models/*.json",
+      "!ml/REPORT.md"
+    ]
   },
   "formatter": {
     "useEditorconfig": true

@@ -73,6 +73,8 @@ export const configSchema = z.object({
       },
     )
     .optional(),
+  // Camada 2 do motor de risco (modelo ONNX). "off" deixa só as regras.
+  ANOMALY_MODEL: z.enum(["on", "off"]).default("on"),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;

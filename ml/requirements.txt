@@ -1,0 +1,13 @@
+# Ambiente de treino do modelo de anomalia (Etapa 9). Versões exatas, todas
+# publicadas há mais de 7 dias em 25/12/2026. Instale num venv:
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+joblib==1.6.0
+ml_dtypes==0.7.0
+numpy==2.5.5
+onnx==1.24.0
+packaging==26.4
+protobuf==7.37.1
+scikit-learn==1.10.0
+scipy==1.18.1
+skl2onnx==1.21.0
+threadpoolctl==3.8.0
