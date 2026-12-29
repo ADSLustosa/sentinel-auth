@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { z } from "zod";
 
 // http só é aceito no próprio computador (testes, espelho local da base).
@@ -12,6 +13,16 @@ const httpsOrLoopback = (value: string): boolean => {
     LOOPBACK_HOSTS.has(url.hostname)
   );
 };
+
+/** "10.0.0.0/8", "192.0.2.10" ou "2001:db8::/32". */
+function isIpOrCidr(value: string): boolean {
+  const [address = "", prefix, ...rest] = value.split("/");
+  const family = isIP(address);
+  if (family === 0 || rest.length > 0) return false;
+  if (prefix === undefined) return true;
+  const bits = Number(prefix);
+  return /^\d{1,3}$/.test(prefix) && bits <= (family === 4 ? 32 : 128);
+}
 
 export const configSchema = z.object({
   NODE_ENV: z
@@ -89,6 +100,17 @@ export const configSchema = z.object({
     })
     .transform((value) => value.replace(/\/+$/, ""))
     .default("https://api.anthropic.com"),
+  // Proxies reversos confiáveis (IPs ou CIDRs separados por vírgula). Só
+  // deles o X-Forwarded-For é aceito; sem valor, vale o IP da conexão.
+  TRUST_PROXY: z
+    .string()
+    .transform((value) => value.split(",").map((part) => part.trim()))
+    .refine((parts) => parts.length > 0 && parts.every(isIpOrCidr), {
+      message: "must be a comma-separated list of IPs or CIDRs",
+    })
+    .optional(),
+  // Token do /metrics (Prometheus). Sem valor, a rota não existe.
+  METRICS_TOKEN: z.string().min(32).optional(),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;

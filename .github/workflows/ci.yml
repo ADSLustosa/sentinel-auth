@@ -67,7 +67,7 @@ jobs:
   tests:
     name: Tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -94,8 +94,75 @@ jobs:
       - name: Smoke test the built API
         run: npm run smoke:api
 
+      - name: Build the console
+        run: npm run build --workspace apps/web
+
       - name: Check the SVGs match the generator
         run: |
           npm run brand
           git status --porcelain -- assets
           test -z "$(git status --porcelain -- assets)"
+
+  e2e:
+    name: End-to-end tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      postgres:
+        # Mesma imagem do compose.yaml, fixada pelo digest.
+        image: postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+        env:
+          POSTGRES_USER: sentinel
+          POSTGRES_PASSWORD: ci-only-throwaway
+          POSTGRES_DB: sentinel_auth
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sentinel -d sentinel_auth"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
+      valkey:
+        image: valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+        ports:
+          - 127.0.0.1:6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgresql://sentinel:ci-only-throwaway@127.0.0.1:5432/sentinel_auth
+      VALKEY_URL: redis://127.0.0.1:6379
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node from .nvmrc
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install the exact dev dependencies
+        run: npm ci
+
+      - name: Build the API with tsc
+        run: npm run build --workspace apps/api
+
+      - name: Apply the database migrations
+        run: npm run db:migrate --workspace apps/api
+
+      - name: Install Chromium for Playwright
+        run: npx --no-install playwright install --with-deps chromium
+        working-directory: apps/web
+
+      - name: Generate a throwaway MFA key for this run
+        run: echo "MFA_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+
+      - name: Run the end-to-end tests
+        run: npm run e2e --workspace apps/web

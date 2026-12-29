@@ -66,23 +66,26 @@
     <rect x="886.002" y="75" width="13" height="13" rx="4" fill="none" stroke="#93A0BD" stroke-dasharray="3 3"/>
     <text x="908.002" y="86" class="mono" font-size="13" fill="#93A0BD">planned · roadmap stage</text>
 
-    <path d="M268 258 H328" fill="none" stroke="#93A0BD" stroke-opacity="0.55" stroke-width="2" stroke-dasharray="4 6"/><text x="298" y="248" text-anchor="middle" class="mono" font-size="13" fill="#5B6785">HTTPS</text>
+    <path d="M268 258 H328" fill="none" stroke="#1E2A47" stroke-width="2"/>
+    <path class="flowline" d="M268 258 H328" fill="none" stroke="url(#accentH)" stroke-width="2" stroke-dasharray="6 10"/><text x="298" y="248" text-anchor="middle" class="mono" font-size="13" fill="#5B6785">HTTPS</text>
     <path d="M628 226 C698 226 690 191 760 191" fill="none" stroke="#1E2A47" stroke-width="2"/>
     <path class="flowline" d="M628 226 C698 226 690 191 760 191" fill="none" stroke="url(#accentH)" stroke-width="2" stroke-dasharray="6 10"/>
     <path d="M628 286 C698 286 690 329 760 329" fill="none" stroke="#1E2A47" stroke-width="2"/>
     <path class="flowline" d="M628 286 C698 286 690 329 760 329" fill="none" stroke="url(#accentH)" stroke-width="2" stroke-dasharray="6 10"/>
-    <path d="M478 352 V394" fill="none" stroke="#93A0BD" stroke-opacity="0.55" stroke-width="2" stroke-dasharray="4 6"/><text x="490" y="378" text-anchor="start" class="mono" font-size="13" fill="#5B6785">risk score</text>
-    <path d="M628 474 H760" fill="none" stroke="#8B5CF6" stroke-opacity="0.55" stroke-width="2" stroke-dasharray="4 6"/><text x="694" y="464" text-anchor="middle" class="mono" font-size="13" fill="#5B6785">incidents</text>
+    <path d="M478 352 V394" fill="none" stroke="#1E2A47" stroke-width="2"/>
+    <path class="flowline" d="M478 352 V394" fill="none" stroke="url(#accentH)" stroke-width="2" stroke-dasharray="6 10"/><text x="490" y="378" text-anchor="start" class="mono" font-size="13" fill="#5B6785">risk score</text>
+    <path d="M628 474 H760" fill="none" stroke="#1E2A47" stroke-width="2"/>
+    <path class="flowline" d="M628 474 H760" fill="none" stroke="url(#accentH)" stroke-width="2" stroke-dasharray="6 10"/><text x="694" y="464" text-anchor="middle" class="mono" font-size="13" fill="#5B6785">incidents</text>
 
-    <g class="planned-node">
-      <rect x="32" y="178" width="236" height="160" rx="18" fill="#0E1529" fill-opacity="0.55" stroke="#FFFFFF" stroke-opacity="0.2" stroke-dasharray="6 6"/>
-      <text x="54" y="212" class="mono" font-size="13" fill="#93A0BD">apps/web</text>
+    <g class="live-node">
+      <rect x="32" y="178" width="236" height="160" rx="18" fill="#0E1529" stroke="#FFFFFF" stroke-opacity="0.12"/>
+      <text x="54" y="212" class="mono" font-size="13" fill="#22D3EE">apps/web</text>
 
-    <g transform="translate(169 192)">
-      <rect width="85" height="28" rx="14" fill="#93A0BD" fill-opacity="0.14" stroke="#93A0BD" stroke-opacity="0.6"/>
-      <text x="42.5" y="19" text-anchor="middle" class="mono" font-size="13" fill="#93A0BD">STAGE 11</text>
+    <g transform="translate(201 192)">
+      <rect width="53" height="28" rx="14" fill="#34D399" fill-opacity="0.14" stroke="#34D399" stroke-opacity="0.6"/>
+      <text x="26.5" y="19" text-anchor="middle" class="mono" font-size="13" fill="#34D399">LIVE</text>
     </g>
-      <text x="54" y="244" class="semi" font-size="21" fill="#F1F5FF" fill-opacity="0.82">Admin console</text>
+      <text x="54" y="244" class="semi" font-size="21" fill="#F1F5FF">Admin console</text>
       <path d="M54 262 H246" stroke="#FFFFFF" stroke-opacity="0.08"/>
       <text x="54" y="290" class="mono" font-size="14" fill="#93A0BD">React + Vite</text>
     <text x="54" y="316" class="mono" font-size="14" fill="#93A0BD">sessions, incidents</text>
@@ -129,29 +132,29 @@
       <text x="782" y="380" class="mono" font-size="14" fill="#93A0BD">opaque, revocable sessions</text>
     </g>
 
-    <g class="planned-node">
-      <rect x="328" y="394" width="300" height="160" rx="18" fill="#0E1529" fill-opacity="0.55" stroke="#FFFFFF" stroke-opacity="0.2" stroke-dasharray="6 6"/>
-      <text x="350" y="428" class="mono" font-size="13" fill="#93A0BD" letter-spacing="1.6">RISK ENGINE</text>
+    <g class="live-node">
+      <rect x="328" y="394" width="300" height="160" rx="18" fill="#0E1529" stroke="#FFFFFF" stroke-opacity="0.12"/>
+      <text x="350" y="428" class="mono" font-size="13" fill="#22D3EE" letter-spacing="1.6">RISK ENGINE</text>
 
-    <g transform="translate(514 408)">
-      <rect width="100" height="28" rx="14" fill="#93A0BD" fill-opacity="0.14" stroke="#93A0BD" stroke-opacity="0.6"/>
-      <text x="50" y="19" text-anchor="middle" class="mono" font-size="13" fill="#93A0BD">STAGES 8–9</text>
+    <g transform="translate(561 408)">
+      <rect width="53" height="28" rx="14" fill="#34D399" fill-opacity="0.14" stroke="#34D399" stroke-opacity="0.6"/>
+      <text x="26.5" y="19" text-anchor="middle" class="mono" font-size="13" fill="#34D399">LIVE</text>
     </g>
-      <text x="350" y="460" class="semi" font-size="21" fill="#F1F5FF" fill-opacity="0.82">Rules + ML model</text>
+      <text x="350" y="460" class="semi" font-size="21" fill="#F1F5FF">Rules + ML model</text>
       <path d="M350 478 H606" stroke="#FFFFFF" stroke-opacity="0.08"/>
       <text x="350" y="506" class="mono" font-size="14" fill="#93A0BD">Isolation Forest (ONNX)</text>
     <text x="350" y="532" class="mono" font-size="14" fill="#93A0BD">score 0–1 per sign-in</text>
     </g>
 
-    <g class="planned-node">
-      <rect x="760" y="412" width="328" height="122" rx="18" fill="#0E1529" fill-opacity="0.55" stroke="#FFFFFF" stroke-opacity="0.2" stroke-dasharray="6 6"/>
-      <text x="782" y="446" class="mono" font-size="13" fill="#93A0BD" letter-spacing="1.6">LLM ANALYST</text>
+    <g class="live-node">
+      <rect x="760" y="412" width="328" height="122" rx="18" fill="#0E1529" stroke="#FFFFFF" stroke-opacity="0.12"/>
+      <text x="782" y="446" class="mono" font-size="13" fill="#22D3EE" letter-spacing="1.6">LLM ANALYST</text>
 
-    <g transform="translate(989 426)">
-      <rect width="85" height="28" rx="14" fill="#93A0BD" fill-opacity="0.14" stroke="#93A0BD" stroke-opacity="0.6"/>
-      <text x="42.5" y="19" text-anchor="middle" class="mono" font-size="13" fill="#93A0BD">STAGE 10</text>
+    <g transform="translate(1021 426)">
+      <rect width="53" height="28" rx="14" fill="#34D399" fill-opacity="0.14" stroke="#34D399" stroke-opacity="0.6"/>
+      <text x="26.5" y="19" text-anchor="middle" class="mono" font-size="13" fill="#34D399">LIVE</text>
     </g>
-      <text x="782" y="478" class="semi" font-size="21" fill="#F1F5FF" fill-opacity="0.82">Incident summaries</text>
+      <text x="782" y="478" class="semi" font-size="21" fill="#F1F5FF">Incident summaries</text>
       <path d="M782 496 H1066" stroke="#FFFFFF" stroke-opacity="0.08"/>
       <text x="782" y="524" class="mono" font-size="14" fill="#93A0BD">async · off the login path</text>
     </g>

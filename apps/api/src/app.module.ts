@@ -15,6 +15,8 @@ import { IncidentService } from "./incidents/incident.service.ts";
 import { MfaController } from "./mfa/mfa.controller.ts";
 import { MfaService } from "./mfa/mfa.service.ts";
 import { MfaChallengeStore } from "./mfa/mfa-challenge-store.ts";
+import { MetricsController } from "./observability/metrics.controller.ts";
+import { MetricsService } from "./observability/metrics.service.ts";
 import { PasskeyController } from "./passkeys/passkey.controller.ts";
 import { PasskeyService } from "./passkeys/passkey.service.ts";
 import { SlidingWindowLimiter } from "./rate-limit/sliding-window.ts";
@@ -35,6 +37,7 @@ export class AppModule {
         MfaController,
         PasskeyController,
         AdminController,
+        MetricsController,
       ],
       providers: [
         { provide: APP_CONFIG, useValue: config },
@@ -72,6 +75,7 @@ export class AppModule {
         AnomalyModelLoader,
         IncidentService,
         AnalystService,
+        MetricsService,
         // Guard global: vale para toda rota, inclusive as que ainda virão.
         { provide: APP_GUARD, useClass: OriginGuard },
       ],

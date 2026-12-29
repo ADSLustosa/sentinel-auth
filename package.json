@@ -1,6 +1,6 @@
 {
   "name": "sentinel-auth",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Adaptive authentication with AI-driven threat detection: risk scoring, step-up MFA, passkeys and an LLM incident analyst.",
   "license": "MIT",
   "author": "ADSLustosa",

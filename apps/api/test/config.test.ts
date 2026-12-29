@@ -140,6 +140,10 @@ describe("loadConfig", () => {
     ["ANOMALY_MODEL", "yes"],
     ["ANTHROPIC_BASE_URL", "http://api.anthropic.com"],
     ["ANTHROPIC_MODEL", "Claude Model!"],
+    ["TRUST_PROXY", "not-an-ip"],
+    ["TRUST_PROXY", "10.0.0.0/33"],
+    ["TRUST_PROXY", "10.0.0.0/8,"],
+    ["METRICS_TOKEN", "too-short"],
   ])("rejects %s=%s", (key, value) => {
     expect(() => loadConfig({ ...valid, [key]: value })).toThrow(
       /Invalid configuration/,
