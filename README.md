@@ -88,7 +88,7 @@ Most account takeovers do not break passwords: they **reuse passwords leaked fro
 
 ## 🧱 Architecture
 
-![Architecture of sentinel-auth: a React admin console calls the NestJS API, which stores accounts and login events in PostgreSQL, sessions and rate limits in Valkey, and asks a risk engine (rules plus an ML model) for a score. An LLM analyst summarizes incidents off the login path.](assets/architecture.svg)
+![Architecture of sentinel-auth: a React security console calls the NestJS API, which stores accounts and login events in PostgreSQL, sessions and rate limits in Valkey, and asks a risk engine (rules plus an ML model) for a score. An LLM analyst summarizes incidents off the login path.](assets/architecture.svg)
 
 | Component     | Technology                                                 | Responsibility                                            |
 | ------------- | ---------------------------------------------------------- | --------------------------------------------------------- |
