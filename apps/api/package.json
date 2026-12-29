@@ -13,10 +13,10 @@
     "admin:grant": "node --env-file-if-exists=../../.env dist/cli/grant-admin.js"
   },
   "devDependencies": {
-    "@testcontainers/postgresql": "12.2.2",
+    "@testcontainers/postgresql": "12.2.3",
     "@types/node": "26.6.12",
     "prisma": "7.10.1",
-    "testcontainers": "12.2.2",
+    "testcontainers": "12.2.3",
     "vitest": "5.1.2"
   },
   "dependencies": {
