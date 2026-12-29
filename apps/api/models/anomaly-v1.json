@@ -1,0 +1,106 @@
+{
+  "name": "anomaly-v1",
+  "algorithm": "IsolationForest(n_estimators=75, max_samples=128)",
+  "features": [
+    "hour_deviation",
+    "new_device",
+    "new_network",
+    "recent_failures",
+    "defense_mode",
+    "idle_time",
+    "network_spread"
+  ],
+  "output": "scores",
+  "calibration": {
+    "type": "platt",
+    "a": -20.816714766124456,
+    "b": -3.438720528674642
+  },
+  "sha256": "8499ddaec7215908aec14b273c77cef93c191246606c0493082695a5c19f9760",
+  "seed": 20261226,
+  "metrics": {
+    "roc_auc": 0.9976,
+    "pr_auc": 0.9912,
+    "precision_at_0_5": 0.9712,
+    "recall_at_0_5": 0.944,
+    "false_positive_rate_at_0_5": 0.0056,
+    "test_size": {
+      "legit": 5000,
+      "attack": 1000
+    }
+  },
+  "reference": [
+    {
+      "features": [
+        0.027933,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.303114,
+        0.2
+      ],
+      "anomaly": 0.0141
+    },
+    {
+      "features": [
+        0.005404,
+        0.0,
+        0.0,
+        0.1,
+        0.0,
+        0.3695,
+        0.1
+      ],
+      "anomaly": 0.0121
+    },
+    {
+      "features": [
+        0.446735,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.281184,
+        0.1
+      ],
+      "anomaly": 0.1075
+    },
+    {
+      "features": [
+        0.159972,
+        1.0,
+        1.0,
+        0.2,
+        0.0,
+        0.972546,
+        0.3
+      ],
+      "anomaly": 0.9081
+    },
+    {
+      "features": [
+        0.248609,
+        1.0,
+        1.0,
+        0.1,
+        0.0,
+        0.61184,
+        0.4
+      ],
+      "anomaly": 0.8132
+    },
+    {
+      "features": [
+        0.401524,
+        1.0,
+        1.0,
+        0.1,
+        1.0,
+        0.520853,
+        0.5
+      ],
+      "anomaly": 0.9053
+    }
+  ]
+}

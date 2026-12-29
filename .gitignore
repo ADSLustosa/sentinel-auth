@@ -18,3 +18,11 @@ Thumbs.db
 
 # Prisma Client, gerado a partir do schema
 apps/api/src/generated/
+
+# Ambiente Python do treino do modelo (ml/)
+ml/.venv/
+__pycache__/
+
+# Resultados do Playwright (E2E)
+apps/web/test-results/
+apps/web/playwright-report/

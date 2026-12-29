@@ -17,16 +17,33 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { z } from "zod";
+import { PrismaService } from "../database/prisma.service.ts";
+import { CHALLENGE_TTL_SECONDS } from "../mfa/mfa-challenge-store.ts";
 import { RateLimitUnavailableError } from "../rate-limit/sliding-window.ts";
-import { type Session, SessionStore } from "../sessions/session-store.ts";
+import { SessionStore } from "../sessions/session-store.ts";
 import { BreachCheckUnavailableError } from "./breached-password.ts";
 import {
+  clearedMfaCookie,
   clearedSessionCookie,
+  deviceCookie,
+  MFA_COOKIE,
+  mfaChallengeCookie,
   readCookie,
   SESSION_COOKIE,
   sessionCookie,
 } from "./cookies.ts";
-import { type SignInResult, SignInService } from "./sign-in.service.ts";
+import {
+  type ClientRequest,
+  clientOf,
+  type HeaderReply,
+  requireSession,
+  type StatusReply,
+} from "./require-session.ts";
+import {
+  type SecondFactorSignInResult,
+  type SignInResult,
+  SignInService,
+} from "./sign-in.service.ts";
 import { type SignUpOutcome, SignUpService } from "./sign-up.service.ts";
 
 // O e-mail chega normalizado ao banco, como o CHECK da tabela users exige.
@@ -36,17 +53,15 @@ const credentialsBody = z.object({
   password: z.string(),
 });
 
-// Só o que estas rotas usam da requisição e da resposta do Fastify.
-interface ClientRequest {
-  readonly ip: string;
-  readonly headers: {
-    readonly "user-agent"?: string;
-    readonly cookie?: string;
-  };
-}
-
-interface HeaderReply {
-  header(name: string, value: string): unknown;
+/** Uma tentativa de login como o próprio usuário a vê. */
+interface ActivityEvent {
+  readonly createdAt: string;
+  readonly ipAddress: string;
+  readonly userAgent: string | null;
+  readonly outcome: string;
+  readonly riskScore: number | null;
+  readonly riskDecision: string | null;
+  readonly riskReasons: string[];
 }
 
 // ID público de sessão: 16 bytes em base64url.
@@ -70,6 +85,7 @@ export class AuthController {
     private readonly signUpService: SignUpService,
     private readonly signInService: SignInService,
     private readonly sessions: SessionStore,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Post("sign-up")
@@ -108,35 +124,20 @@ export class AuthController {
   async signIn(
     @Body() body: unknown,
     @Req() request: ClientRequest,
-    @Res({ passthrough: true }) reply: HeaderReply,
-  ): Promise<void> {
+    @Res({ passthrough: true }) reply: StatusReply,
+  ): Promise<{ status: "mfa_required" } | undefined> {
     const parsed = credentialsBody.safeParse(body);
     if (!parsed.success) {
       throw new BadRequestException({ error: "invalid_request" });
     }
 
-    let result: SignInResult;
-    try {
-      result = await this.signInService.signIn(
+    const result: SignInResult = await this.failClosed(() =>
+      this.signInService.signIn(
         parsed.data.email,
         parsed.data.password,
-        {
-          ipAddress: request.ip,
-          // A coluna aceita até 512 caracteres; o cabeçalho pode ser maior.
-          userAgent: request.headers["user-agent"]?.slice(0, 512),
-        },
-      );
-    } catch (error) {
-      if (error instanceof RateLimitUnavailableError) {
-        // Fail closed: sem os contadores, nenhuma senha é conferida. Senão,
-        // derrubar o Valkey liberaria tentativas ilimitadas.
-        this.logger.warn("Rate limiter unavailable");
-        throw new ServiceUnavailableException({
-          error: "rate_limit_unavailable",
-        });
-      }
-      throw error;
-    }
+        clientOf(request),
+      ),
+    );
     if (result.kind === "limited") {
       // Retry-After diz ao cliente quando tentar de novo, em segundos.
       reply.header("retry-after", String(result.retryAfterSeconds));
@@ -148,7 +149,63 @@ export class AuthController {
     if (result.kind === "invalid") {
       throw new UnauthorizedException({ error: "invalid_credentials" });
     }
-    reply.header("set-cookie", sessionCookie(result.token));
+    if (result.kind === "mfa-required") {
+      // Nenhuma sessão ainda: só o cookie do desafio, que vive 5 minutos.
+      reply.header(
+        "set-cookie",
+        mfaChallengeCookie(result.challengeToken, CHALLENGE_TTL_SECONDS),
+      );
+      reply.code(202);
+      return { status: "mfa_required" };
+    }
+    reply.header("set-cookie", [
+      sessionCookie(result.token),
+      deviceCookie(result.deviceToken),
+    ]);
+    return undefined;
+  }
+
+  @Post("mfa/verify")
+  @HttpCode(204)
+  async verifySecondFactor(
+    @Body() body: unknown,
+    @Req() request: ClientRequest,
+    @Res({ passthrough: true }) reply: HeaderReply,
+  ): Promise<void> {
+    const parsed = z.object({ code: z.string().max(32) }).safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({ error: "invalid_request" });
+    }
+    const challenge = readCookie(request.headers.cookie, MFA_COOKIE);
+    const result: SecondFactorSignInResult =
+      challenge === undefined
+        ? { kind: "expired" }
+        : await this.failClosed(() =>
+            this.signInService.completeSecondFactor(
+              challenge,
+              parsed.data.code,
+              clientOf(request),
+            ),
+          );
+    switch (result.kind) {
+      case "expired":
+        reply.header("set-cookie", clearedMfaCookie());
+        throw new UnauthorizedException({ error: "mfa_challenge_expired" });
+      case "limited":
+        reply.header("retry-after", String(result.retryAfterSeconds));
+        throw new HttpException(
+          { error: "too_many_attempts" },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      case "invalid":
+        throw new UnauthorizedException({ error: "invalid_mfa_code" });
+      case "signed-in":
+        reply.header("set-cookie", [
+          clearedMfaCookie(),
+          sessionCookie(result.token),
+          deviceCookie(result.deviceToken),
+        ]);
+    }
   }
 
   @Get("session")
@@ -156,8 +213,67 @@ export class AuthController {
     @Req() request: ClientRequest,
     @Res({ passthrough: true }) reply: HeaderReply,
   ): Promise<{ userId: string }> {
-    const session = await this.requireSession(request, reply);
+    const session = await requireSession(this.sessions, request, reply);
     return { userId: session.userId };
+  }
+
+  @Get("me")
+  async me(
+    @Req() request: ClientRequest,
+    @Res({ passthrough: true }) reply: HeaderReply,
+  ): Promise<{
+    id: string;
+    email: string;
+    role: string;
+    totp: boolean;
+    passkeys: number;
+  }> {
+    const session = await requireSession(this.sessions, request, reply);
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: session.userId },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        totpCredential: { select: { confirmedAt: true } },
+        _count: { select: { passkeys: true } },
+      },
+    });
+    return {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      totp: user.totpCredential?.confirmedAt != null,
+      passkeys: user._count.passkeys,
+    };
+  }
+
+  @Get("activity")
+  async activity(
+    @Req() request: ClientRequest,
+    @Res({ passthrough: true }) reply: HeaderReply,
+  ): Promise<{ events: ActivityEvent[] }> {
+    const session = await requireSession(this.sessions, request, reply);
+    const rows = await this.prisma.loginEvent.findMany({
+      where: { userId: session.userId },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      select: {
+        createdAt: true,
+        ipAddress: true,
+        userAgent: true,
+        outcome: true,
+        riskScore: true,
+        riskDecision: true,
+        riskReasons: true,
+      },
+    });
+    return {
+      events: rows.map((row) => ({
+        ...row,
+        createdAt: row.createdAt.toISOString(),
+      })),
+    };
   }
 
   @Get("sessions")
@@ -165,7 +281,7 @@ export class AuthController {
     @Req() request: ClientRequest,
     @Res({ passthrough: true }) reply: HeaderReply,
   ): Promise<{ sessions: ListedSession[] }> {
-    const current = await this.requireSession(request, reply);
+    const current = await requireSession(this.sessions, request, reply);
     const sessions = await this.sessions.list(current.userId);
     return {
       sessions: sessions.map((session) => ({
@@ -186,7 +302,7 @@ export class AuthController {
     @Req() request: ClientRequest,
     @Res({ passthrough: true }) reply: HeaderReply,
   ): Promise<void> {
-    const current = await this.requireSession(request, reply);
+    const current = await requireSession(this.sessions, request, reply);
     // ID de outro usuário, inexistente ou malformado: a mesma resposta, para
     // não revelar quais IDs existem.
     if (
@@ -207,12 +323,8 @@ export class AuthController {
     @Req() request: ClientRequest,
     @Res({ passthrough: true }) reply: HeaderReply,
   ): Promise<void> {
-    const current = await this.requireSession(request, reply);
-    for (const session of await this.sessions.list(current.userId)) {
-      if (session.id !== current.id) {
-        await this.sessions.revoke(current.userId, session.id);
-      }
-    }
+    const current = await requireSession(this.sessions, request, reply);
+    await this.sessions.revokeOthers(current.userId, current.id);
   }
 
   @Post("sign-out")
@@ -231,23 +343,20 @@ export class AuthController {
   }
 
   /**
-   * A sessão do cookie, com o uso registrado, ou 401. Um cookie que não vale
-   * mais (expirado, revogado, plantado ou repetido) é apagado do navegador,
-   * para ele parar de mandá-lo.
+   * Fail closed: sem os contadores do rate limit, nenhuma senha ou código é
+   * conferido. Senão, derrubar o Valkey liberaria tentativas ilimitadas.
    */
-  private async requireSession(
-    request: ClientRequest,
-    reply: HeaderReply,
-  ): Promise<Session> {
-    const token = readCookie(request.headers.cookie, SESSION_COOKIE);
-    const session =
-      token === undefined ? undefined : await this.sessions.resolve(token);
-    if (session === undefined) {
-      if (request.headers.cookie?.includes(`${SESSION_COOKIE}=`)) {
-        reply.header("set-cookie", clearedSessionCookie());
+  private async failClosed<T>(action: () => Promise<T>): Promise<T> {
+    try {
+      return await action();
+    } catch (error) {
+      if (error instanceof RateLimitUnavailableError) {
+        this.logger.warn("Rate limiter unavailable");
+        throw new ServiceUnavailableException({
+          error: "rate_limit_unavailable",
+        });
       }
-      throw new UnauthorizedException({ error: "unauthenticated" });
+      throw error;
     }
-    return session;
   }
 }

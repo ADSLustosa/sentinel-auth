@@ -1,184 +1,155 @@
 <div align="center">
 
-<img src="assets/banner.pt-BR.svg" alt="sentinel-auth: autenticação adaptativa. Cada login recebe uma nota de risco e é liberado, desafiado ou bloqueado na hora." width="100%">
-
-<br>
-Cada login recebe uma nota de risco, e o serviço decide: liberar, pedir um segundo fator ou bloquear.
+<img src="assets/banner.pt-BR.svg" alt="sentinel-auth: autenticação adaptativa. Cada login recebe uma nota de risco e é liberado, desafiado ou bloqueado em tempo real." width="100%">
 
 <br>
 
-[![Licença](https://img.shields.io/github/license/ADSLustosa/sentinel-auth?style=for-the-badge)](LICENSE)
+[![Licença](https://img.shields.io/github/license/ADSLustosa/sentinel-auth?style=for-the-badge&label=licen%C3%A7a)](LICENSE)
 ![Node](https://img.shields.io/badge/node-%3E%3D26%20%3C27-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7%20nativo-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![Commits assinados](https://img.shields.io/badge/commits-assinados-6f42c1?style=for-the-badge&logo=git&logoColor=white)
 [![CI](https://img.shields.io/github/actions/workflow/status/ADSLustosa/sentinel-auth/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/ADSLustosa/sentinel-auth/actions/workflows/ci.yml)
-![Status](https://img.shields.io/badge/status-em%20desenvolvimento-d29922?style=for-the-badge)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-v1.0.0-2ea44f?style=for-the-badge)
 
 [English](README.md) · **Português**
 
 [Em linguagem simples](#-em-linguagem-simples) ·
-[O que já existe](#-o-que-já-existe) ·
+[Funcionalidades](#-funcionalidades) ·
 [Arquitetura](#-arquitetura) ·
-[Roadmap](#-roadmap) ·
-[Como começar](#-como-começar)
+[Segurança](#-desenho-de-segurança) ·
+[Como rodar](#-como-rodar) ·
+[Documentação](#-documentação)
 
 </div>
-
-> [!NOTE]
-> **Construído em público, uma etapa revisada por vez.** Este README só afirma o que já existe no código. O resto está marcado como _planejado_ e vira ✅ quando o pull request que o comprova é mesclado. O banner e o diagrama mostram o comportamento planejado.
 
 ---
 
 ## 💡 Em linguagem simples
 
-> Para recrutadores, gestores e qualquer pessoa sem formação técnica. A parte técnica começa em [O que já existe](#-o-que-já-existe).
+> Para recrutadores, gestores e quem não é da área técnica. A parte técnica começa em [Funcionalidades](#-funcionalidades).
 
 ### O que é?
 
-Quando você entra num site, a maioria dos sistemas confere uma coisa só: **a senha está certa?** O sentinel-auth faz uma segunda pergunta: **essa tentativa parece com você?**
+Quando você entra num site, a maioria dos sistemas confere uma coisa só: **a senha está certa?** O sentinel-auth faz também uma segunda pergunta: **esta tentativa parece mesmo ser do dono da conta?**
 
-![Como o sentinel-auth julga cada login: a requisição passa por verificações de contexto e por um motor de risco feito de regras e de um modelo de ML, e então é liberada, desafiada com um segundo fator ou bloqueada. Um analista com LLM resume os incidentes fora do caminho do login.](assets/how-it-works.pt-BR.svg)
+Senhas vazam o tempo todo, e quem ataca reaproveita essas senhas em outros sites. Uma senha certa já não prova identidade. O sentinel-auth observa o contexto de cada tentativa (o aparelho, a rede, o horário, as falhas recentes) e dá a ela uma nota de risco de 0 a 100. Logins conhecidos passam direto. Os incomuns precisam de uma segunda prova. Ataques são barrados.
 
-<sub>Comportamento planejado, construído nas etapas 8 a 10 do [roadmap](#-roadmap).</sub>
+![Como o sentinel-auth avalia cada login: a requisição passa por verificações de contexto e por um motor de risco feito de regras e de um modelo de ML, e então é liberada, desafiada com um segundo fator ou bloqueada. Um analista com LLM resume os incidentes fora do caminho do login.](assets/how-it-works.pt-BR.svg)
 
 ### Uma analogia
 
 Pense na tela de login como a **entrada de uma agência bancária**:
 
-| Na entrada do banco                                                                   | No sentinel-auth                                             |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| O cliente de sempre, no horário de sempre, entra direto                               | Dispositivo conhecido e padrão habitual: **acesso liberado** |
-| Alguém com o cartão certo, mas agindo de forma estranha, precisa mostrar um documento | Tentativa fora do padrão: **segundo fator exigido**          |
-| Uma pessoa testando centenas de cartões seguidos é barrada                            | _Credential stuffing_: **bloqueado**                         |
-| A equipe de segurança recebe um relatório curto do que aconteceu                      | **Resumo por IA** do incidente para os administradores       |
+| Na entrada do banco                                                   | No sentinel-auth                                    |
+| --------------------------------------------------------------------- | --------------------------------------------------- |
+| Um cliente conhecido, no horário de sempre, entra direto              | Aparelho conhecido e padrão habitual: **liberado**  |
+| Alguém com o cartão certo, mas com atitude estranha, mostra documento | Tentativa incomum: **segundo fator obrigatório**    |
+| Quem tenta centenas de cartões seguidos é barrado                     | Credential stuffing: **bloqueado**                  |
+| A equipe de segurança recebe um relatório curto do que aconteceu      | **Resumo por IA** do incidente para administradores |
+
+### O que o usuário consegue fazer
+
+- Criar uma conta e entrar com uma senha conferida contra vazamentos conhecidos.
+- Ligar a **verificação em duas etapas** com um app autenticador e guardar códigos de recuperação de uso único.
+- Entrar com uma **passkey** (digital, rosto ou PIN do aparelho), que sites falsos não conseguem usar.
+- Ver todos os aparelhos conectados e desconectar qualquer um deles.
+- Ver o próprio histórico de logins, com o risco de cada tentativa e o motivo.
+
+### O que a equipe de segurança consegue fazer
+
+- Acompanhar todos os logins de todas as contas num painel ao vivo.
+- Revisar **incidentes**: logins bloqueados, tentativas incomuns e códigos de verificação errados, agrupados por conta.
+- Pedir a um **analista com IA** um resumo curto do incidente, com a causa provável e as ações sugeridas.
 
 ### Por que isso importa?
 
-A maioria das invasões de conta não quebra senhas: ela **reaproveita senhas vazadas de outros sites**. Conferir só a senha não distingue o dono de quem tem uma cópia roubada. Olhar o contexto de cada tentativa distingue.
+A maioria das invasões de conta não quebra senhas: ela **reaproveita senhas vazadas de outros sites**. Conferir só a senha não diferencia o dono de quem tem uma cópia roubada. Observar o contexto de cada tentativa diferencia, e as passkeys, resistentes a phishing, tiram a senha da jogada.
 
 ---
 
-## 🧭 O que já existe
+## ✨ Funcionalidades
 
-**Etapa 5: login e sessões.** O `POST /auth/sign-in` confere a senha sem revelar quais e-mails existem, registra cada tentativa e abre uma sessão no servidor, guardada no Valkey e entregue ao navegador num cookie `__Host-`. O `GET /auth/session` consulta essa sessão e o `POST /auth/sign-out` a encerra no servidor. O `GET /auth/sessions` lista todas as sessões ativas (aparelho, IP, último uso), e o `DELETE /auth/sessions/:id` ou o `DELETE /auth/sessions` encerram uma delas ou todas as outras.
-
-**Etapa 6: limite de tentativas.** As tentativas de login são limitadas por IP e por conta, e com mais rigor por IP enquanto durar um pico de falhas no serviço, com contadores no Valkey compartilhados por todas as instâncias da API. Uma tentativa barrada recebe `429` com `Retry-After` e fica registrada em `login_events`. Com o Valkey fora do ar, o login responde `503` em vez de pular o limite.
-
-| Área                 | O que está pronto                                                                                                                                                                                                                                                                                                                                                   |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Monorepo             | npm workspaces (`apps/*`, `packages/*`, `tools/*`) com um único lockfile                                                                                                                                                                                                                                                                                            |
-| TypeScript           | Configuração base estrita compartilhada por todos os workspaces; TypeScript 7 (compilador nativo)                                                                                                                                                                                                                                                                   |
-| `apps/api`           | NestJS 12 sobre Fastify (ESM nativo): `GET /health` (liveness) e `GET /health/ready` (readiness: 503 quando o banco ou o Valkey não respondem, sem vazar detalhes), configuração validada com Zod na inicialização (`DATABASE_URL`, `VALKEY_URL` e `APP_ORIGIN` obrigatórias, URLs nunca exibidas), cabeçalhos de segurança em toda resposta, desligamento gracioso |
-| Login e sessões      | `POST /auth/sign-in`, `GET /auth/session`, `POST /auth/sign-out`, `GET /auth/sessions`, `DELETE /auth/sessions/:id`, `DELETE /auth/sessions`; detalhes em [Segurança da sessão](#-segurança-da-sessão)                                                                                                                                                              |
-| Limite de tentativas | Por IP, por conta e em picos de falhas; detalhes em [Limite de tentativas](#-limite-de-tentativas)                                                                                                                                                                                                                                                                  |
-| Cadastro             | `POST /auth/sign-up`; detalhes em [Segurança do cadastro](#-segurança-do-cadastro)                                                                                                                                                                                                                                                                                  |
-| `packages/shared`    | Pacote isomórfico: o compilador **rejeita** qualquer API exclusiva do Node.js ou do navegador                                                                                                                                                                                                                                                                       |
-| Infraestrutura local | Docker Compose com PostgreSQL 18 e Valkey 9: imagens fixadas pelo digest, portas só em `127.0.0.1`, health checks, as duas senhas montadas como secrets do Compose (fora da lista de processos e do `docker inspect`)                                                                                                                                               |
-| Banco de dados       | Prisma ORM 7 (sem o query engine em Rust) com `users`, `password_credentials` e `login_events`; chaves UUIDv7 geradas pelo PostgreSQL 18; constraints `CHECK` que recusam e-mails não normalizados e qualquer valor que não seja um hash Argon2id; migrações SQL versionadas e revisadas                                                                            |
-| Qualidade de código  | Biome como linter e formatador                                                                                                                                                                                                                                                                                                                                      |
-| Testes               | Vitest, com os testes escritos antes do código; testes de integração num PostgreSQL 18 e num Valkey 9 descartáveis, criados pelo Testcontainers, com o banco migrado como em produção; uma versão falsa e local da API Pwned Passwords, para nenhum teste sair para a internet; e um smoke test que sobe o build compilado                                          |
-| Proteções locais     | Ganchos do pre-commit: varredura de segredos com gitleaks, detecção de chave privada, validação de JSON/YAML, Biome                                                                                                                                                                                                                                                 |
-| CI                   | GitHub Actions: `Typecheck and lint` (com `npm audit --omit=dev`), `Secret scan` (histórico completo) e `Tests` (testes, build, smoke test e verificação dos visuais gerados)                                                                                                                                                                                       |
-| Identidade visual    | `tools/brand`: banner e diagrama animados gerados a partir de tokens de design, em inglês e português, com suporte a movimento reduzido                                                                                                                                                                                                                             |
-
-### 🍪 Segurança da sessão
-
-| Decisão                                                                                                        | Por quê                                                                                                   |
-| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Token aleatório e opaco (32 bytes); o Valkey guarda só o SHA-256 dele                                          | Não há nada no token para decodificar ou forjar, e uma cópia dos dados do Valkey não vira nenhuma sessão  |
-| Cookie `__Host-` com `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/` e sem `Domain`                          | Preso a esta origem exata, fora do alcance de scripts e não enviado em requisições vindas de outros sites |
-| 30 minutos de inatividade e 8 horas no máximo, controlados pelo servidor                                       | Uma sessão esquecida ou roubada expira sozinha; o cookie não tem prazo próprio                            |
-| O logout apaga a sessão no servidor                                                                            | Um token copiado para de funcionar na hora, e não só o cookie do navegador                                |
-| Cookie de sessão enviado duas vezes é recusado                                                                 | Bloqueia o _cookie tossing_, em que um cookie plantado prende a vítima na sessão do atacante              |
-| `403` para requisições que alteram estado vindas de outra origem (`Origin`, depois `Sec-Fetch-Site`)           | Uma segunda barreira contra CSRF além do `SameSite`, aplicada a toda rota por padrão, inclusive o logout  |
-| Mesmo `401` e o mesmo trabalho do Argon2id para um e-mail inexistente                                          | O login não revela, nem pela resposta nem pelo tempo, quais e-mails têm conta                             |
-| Cada sessão tem um ID público aleatório, sem relação com o token                                               | A lista pode ser exibida e usada sem expor nada que abra uma sessão                                       |
-| No máximo 10 sessões por usuário; um login além disso encerra a mais antiga                                    | Quem tem a senha não consegue acumular sessões                                                            |
-| Um ID que não é do usuário recebe o mesmo `404` de um ID inexistente                                           | A API não revela quais IDs de sessão existem                                                              |
-| IP e User-Agent ficam guardados só enquanto a sessão existe (no máximo 8 horas)                                | Dado pessoal com finalidade clara, a segurança da conta, e o menor tempo de guarda que a atende (LGPD)    |
-| Toda tentativa registrada em `login_events` (IP, User-Agent, resultado: sucesso, falha ou barrada pelo limite) | A matéria-prima do motor de risco (Etapa 8)                                                               |
-
-### 🚦 Limite de tentativas
-
-| Decisão                                                                                                           | Por quê                                                                                                                                                                  |
-| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Contadores de janela deslizante no Valkey, conferidos e atualizados por um único script Lua                       | Atômico entre todas as instâncias da API, sem a rajada na virada de uma janela fixa                                                                                      |
-| 20 tentativas de login por minuto por IP                                                                          | Freia a adivinhação a partir de um endereço                                                                                                                              |
-| 5 falhas a cada 15 minutos por conta, com a chave no SHA-256 do e-mail                                            | Freia a adivinhação de uma conta a partir de muitos endereços; o Valkey não guarda lista de e-mails, e um e-mail inexistente conta igual, então o limite não revela nada |
-| Mais de 100 falhas por minuto no serviço ligam o modo de defesa: 5 tentativas por IP por minuto e um aviso no log | Muitas contas falhando ao mesmo tempo é a assinatura do _credential stuffing_                                                                                            |
-| `429` temporário com `Retry-After`, nunca um bloqueio permanente                                                  | Um bloqueio permanente deixaria qualquer um travar qualquer conta errando de propósito                                                                                   |
-| Limites conferidos antes da senha; a tentativa barrada fica registrada como `RATE_LIMITED`                        | Uma tentativa barrada não gasta Argon2id nem busca a conta, e o motor de risco continua vendo                                                                            |
-| Fail closed: `503` quando o Valkey não responde                                                                   | Derrubar o Valkey não pode abrir caminho para tentativas ilimitadas                                                                                                      |
-| O horário da janela vem do relógio da API                                                                         | O limitador é testado com um relógio falso; em produção, as instâncias mantêm o relógio sincronizado (NTP)                                                               |
-| Limite conhecido: o IP é o do vizinho direto da API                                                               | Atrás de um proxy, todos os clientes teriam o mesmo IP; a configuração de proxies confiáveis vem na Etapa 12                                                             |
-
-### 🔑 Segurança do cadastro
-
-| Decisão                                                             | Por quê                                                                                                                                                                         |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 15 a 128 caracteres, contados em code points Unicode depois do NFKC | O NIST SP 800-63B-4 exige 15 quando a senha é o único fator; o teto limita o custo do hash; a normalização faz o mesmo texto, digitado em qualquer teclado, virar a mesma senha |
-| Verificação de senha vazada com k-anonimato (Pwned Passwords)       | Só os 5 primeiros caracteres de um SHA-1 saem do servidor, e o `Add-Padding` esconde o tamanho da resposta                                                                      |
-| Fail closed: `503` quando a verificação não pode ser feita          | Nenhuma conta nasce sem a verificação; a página de login de um Wi-Fi público nunca é lida como "não vazada"                                                                     |
-| Argon2id do `node:crypto`, custo da OWASP (19 MiB, t=2, p=1)        | Hash que exige memória, sem dependência, conferido com o vetor de teste da RFC 9106; o custo fica gravado em cada hash PHC e pode subir depois                                  |
-| Mesmo `202` e o mesmo trabalho para um e-mail já cadastrado         | O cadastro não revela, nem pela resposta nem pelo tempo, quais e-mails têm conta                                                                                                |
-| Comparação do hash em tempo constante                               | O tempo de resposta não revela quantos bytes de um hash coincidiram                                                                                                             |
-
-### 🔐 Proteção da cadeia de suprimentos
-
-| Decisão                                                         | Por quê                                                                                                                        |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Actions fixadas pelo SHA do commit                              | Uma tag pode ser movida para código malicioso; um commit, não                                                                  |
-| Imagens de contêiner fixadas por tag e digest                   | Uma tag pode ser republicada com outro conteúdo; um digest identifica uma única imagem exata                                   |
-| `overrides` escopados para dependências transitivas vulneráveis | A correção atinge só o pacote que precisa dela, sem atualizar a árvore inteira                                                 |
-| `npm audit --omit=dev` no CI                                    | Uma dependência de produção vulnerável derruba o build; alertas só de desenvolvimento são avaliados e documentados caso a caso |
-| `permissions: {}` e tokens só de leitura por job                | Uma action comprometida recebe um token que não consegue escrever no repositório                                               |
-| `ignore-scripts=true`                                           | Dependências não executam scripts de instalação, porta de entrada comum de malware                                             |
-| `save-exact=true` e `npm ci`                                    | O código que roda é exatamente o que está no `package-lock.json`                                                               |
-| Dependabot com _cooldown_ de 7 dias                             | Versões novas esperam uma semana, a janela em que pacotes comprometidos costumam ser descobertos                               |
-| Sem cache de dependências no CI                                 | Elimina um caminho de _cache poisoning_ entre pull requests e a `main`                                                         |
-| Commits assinados e `main` protegida                            | Toda mudança chega por pull request revisado, com autoria verificada                                                           |
+| Área                       | O que está pronto                                                                                                                                                       |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cadastro                   | Hash Argon2id, 15 a 128 caracteres após normalização NFKC, consulta de senha vazada com k-anonimato, mesma resposta para e-mail já cadastrado                           |
+| Login e sessões            | Sessões opacas no servidor (Valkey), cookies `__Host-`, prazos de inatividade e total, lista de aparelhos e logout remoto, no máximo 10 sessões por usuário             |
+| Verificação em duas etapas | TOTP (RFC 6238) com segredo cifrado, códigos de uso único, 10 códigos de recuperação guardados como resumo criptográfico, desafio curto entre a senha e o código        |
+| Passkeys                   | Cadastro WebAuthn e login sem senha com verificação do usuário, credenciais descobríveis e conferência do contador de assinaturas                                       |
+| Limite de tentativas       | Janelas deslizantes no Valkey por IP, por conta e no serviço inteiro, com modo de defesa em ondas de credential stuffing; fail closed quando o Valkey cai               |
+| Motor de risco, camada 1   | Regras explicáveis: aparelho novo, rede nova, falhas recentes, onda de ataque; nota de 0 a 100 com motivos legíveis e três decisões (liberar, pedir step-up, bloquear)  |
+| Motor de risco, camada 2   | Modelo de anomalia Isolation Forest treinado com dados sintéticos, exportado em ONNX e executado dentro da API, conferido por SHA-256 na subida                         |
+| Motor de risco, camada 3   | Analista de incidentes com LLM (Claude API), fora do caminho do login, com entrada pseudonimizada, dados marcados como não confiáveis e resposta validada por schema    |
+| Painel de segurança        | Aplicação React para usuários (segurança da conta, aparelhos, atividade) e administradores (incidentes, painel ao vivo, resumos por IA)                                 |
+| Operação                   | Health checks, ID de requisição, métricas Prometheus protegidas por token, lista de proxies confiáveis, desligamento gracioso, comando `admin:grant`                    |
+| Qualidade                  | Testes escritos antes do código: unidade, integração (PostgreSQL 18 e Valkey 9 reais via Testcontainers), smoke test do build compilado e E2E com Playwright            |
+| Cadeia de suprimentos      | Actions e imagens fixadas, versões exatas, carência de 7 dias, auditoria das dependências de produção no CI, varredura de segredos, commits assinados, `main` protegida |
 
 ---
 
 ## 🧱 Arquitetura
 
-> [!IMPORTANT]
-> **Parte planejada.** O diagrama marca o que já está pronto: a API, o PostgreSQL e o Valkey. Cada outra parte mostra a etapa do roadmap que a entrega.
+![Arquitetura do sentinel-auth: um painel React chama a API NestJS, que guarda contas e eventos de login no PostgreSQL, sessões e limites no Valkey, e pede uma nota a um motor de risco (regras mais um modelo de ML). Um analista com LLM resume incidentes fora do caminho do login.](assets/architecture.pt-BR.svg)
 
-![Arquitetura do sentinel-auth: um painel do admin em React chama a API NestJS, que guarda contas e eventos de login no PostgreSQL, sessões e limites de taxa no Valkey, e pede uma nota a um motor de risco (regras mais um modelo de ML). Um analista com LLM resume os incidentes fora do caminho do login. A API, o PostgreSQL e o Valkey estão prontos; cada outra parte mostra a etapa do roadmap que a entrega.](assets/architecture.pt-BR.svg)
+| Componente    | Tecnologia                                                    | Responsabilidade                                                       |
+| ------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `apps/api`    | NestJS 12 sobre Fastify, TypeScript 7, Prisma 7, Zod 4        | Autenticação, sessões, motor de risco, API administrativa              |
+| `apps/web`    | React 19, Vite 8                                              | Painel de segurança para usuários e administradores                    |
+| `ml/`         | Python, scikit-learn, skl2onnx                                | Treino, avaliação e exportação em ONNX do modelo de anomalia           |
+| PostgreSQL 18 | Chaves UUIDv7, constraints `CHECK`, migrações SQL versionadas | Contas, credenciais, eventos de login, aparelhos, incidentes           |
+| Valkey 9      | Scripts Lua, `MULTI`, chaves com prazo                        | Sessões, contadores do limite de tentativas, desafios de curta duração |
+| Claude API    | Messages API, chamada só com `ANTHROPIC_API_KEY` definida     | Resumos de incidentes para administradores                             |
 
-A detecção de ameaças funciona em três camadas:
+### Como um login é decidido
 
-| Camada                         | O que faz                                                                                                           | Por que foi construída assim                                                                                                     |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Regras                         | Sinais determinísticos: dispositivo novo, viagem impossível, velocidade de falhas, padrões de _credential stuffing_ | Rápidas, explicáveis e testáveis                                                                                                 |
-| Modelo de anomalia (ML)        | Isolation Forest treinado com dados sintéticos, exportado em ONNX e executado dentro do Node.js                     | Pega padrões que as regras não previram                                                                                          |
-| Analista de incidentes com LLM | Resume incidentes para os administradores                                                                           | Fica **fora** do caminho do login: latência, custo e injeção de prompt por campos controlados pelo atacante, como o `User-Agent` |
+1. Os **limites de tentativas** são conferidos antes de qualquer trabalho com a senha: por IP, por conta e no serviço inteiro.
+2. A **senha** é conferida com Argon2id. Um e-mail inexistente custa o mesmo tempo que um existente.
+3. O **motor de risco** dá a nota: primeiro as regras, depois o modelo de anomalia, quando a conta tem histórico.
+4. A **decisão** segue a nota: abaixo de 30 libera, de 30 a 69 pede step-up, 70 ou mais bloqueia. O bloqueio responde exatamente como uma senha errada, então nunca confirma que a senha estava certa.
+5. Contas com **verificação em duas etapas** sempre passam pelo desafio do segundo fator. Toda tentativa, com nota, motivos e decisão, fica registrada em `login_events`.
 
----
-
-## 📍 Roadmap
-
-| Etapa | Escopo                                                                                        | Status                                                                                                                      |
-| ----- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 1     | Setup do monorepo e higiene do repositório                                                    | ✅ ([#2](https://github.com/ADSLustosa/sentinel-auth/pull/2), [#3](https://github.com/ADSLustosa/sentinel-auth/pull/3))     |
-| 2     | Docker Compose (PostgreSQL, Valkey), esqueleto do NestJS, health check, configuração validada | ✅ ([#8](https://github.com/ADSLustosa/sentinel-auth/pull/8))                                                               |
-| 3     | Schema do banco com Prisma                                                                    | ✅ ([#12](https://github.com/ADSLustosa/sentinel-auth/pull/12))                                                             |
-| 4     | Cadastro com Argon2id e verificação de senha vazada (_k-anonymity_)                           | ✅ ([#19](https://github.com/ADSLustosa/sentinel-auth/pull/19))                                                             |
-| 5     | Login, sessões no Valkey, cookies `__Host-`, listagem e revogação de sessões                  | ✅ ([#21](https://github.com/ADSLustosa/sentinel-auth/pull/21), [#24](https://github.com/ADSLustosa/sentinel-auth/pull/24)) |
-| 6     | Rate limit distribuído e defesa contra _credential stuffing_                                  | ✅ ([#26](https://github.com/ADSLustosa/sentinel-auth/pull/26))                                                             |
-| 7     | MFA: TOTP com códigos de recuperação, depois passkeys (WebAuthn)                              | Planejado                                                                                                                   |
-| 8     | Motor de risco v1: regras, nota de risco e autenticação _step-up_                             | Planejado                                                                                                                   |
-| 9     | Motor de risco v2: modelo de anomalia (ONNX) com métricas de avaliação                        | Planejado                                                                                                                   |
-| 10    | Analista de incidentes com LLM e defesas contra injeção de prompt                             | Planejado                                                                                                                   |
-| 11    | Console de segurança em React                                                                 | Planejado                                                                                                                   |
-| 12    | Testes ponta a ponta, observabilidade, changelog e release `v1.0.0`                           | Planejado                                                                                                                   |
+O desenho completo, com fluxos de dados e fronteiras de confiança, está em [docs/architecture.md](docs/architecture.md).
 
 ---
 
-## 🚀 Como começar
+## 🔐 Desenho de segurança
 
-**Requisitos:** Node.js 26 (npm 11 ou mais recente), [pre-commit](https://pre-commit.com/) e Docker com Compose. O Docker precisa estar rodando para o `npm test`: os testes de integração sobem o próprio PostgreSQL e o próprio Valkey.
+| Ameaça                                      | Controle                                                                                                                      |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Senhas reaproveitadas de outros vazamentos  | Consulta de senha vazada no cadastro (k-anonimato), motor de risco, verificação em duas etapas, passkeys                      |
+| Força bruta e credential stuffing           | Janelas deslizantes por IP, por conta e globais; modo de defesa; respostas genéricas; as falhas alimentam o motor de risco    |
+| Enumeração de contas                        | Mesma resposta e o mesmo trabalho de Argon2id para e-mails existentes e inexistentes, no cadastro e no login                  |
+| Roubo e fixação de sessão                   | Tokens opacos guardados como SHA-256, cookies `__Host-` com `HttpOnly`, `Secure`, `SameSite=Strict`, sessão nova a cada login |
+| CSRF                                        | `SameSite=Strict` mais a checagem de `Origin` e `Sec-Fetch-Site` em toda rota que altera estado                               |
+| Phishing                                    | Passkeys presas à origem do site; códigos TOTP de uso único                                                                   |
+| Sessão roubada mudando a segurança da conta | Senha de novo (e um segundo fator) antes de mexer no MFA ou nas passkeys; as outras sessões caem a cada mudança               |
+| Vazamento do banco de dados                 | Hashes Argon2id, resumos criptográficos para tokens e códigos de recuperação, segredos TOTP cifrados com AES-256-GCM          |
+| Injeção de prompt por campos da requisição  | Analista fora do caminho do login, entrada pseudonimizada e limpa, marcada como não confiável, schema JSON na resposta        |
+| Modelo de ML adulterado                     | SHA-256 do arquivo ONNX conferido contra o contrato antes de carregar; as regras continuam valendo sem o modelo               |
+| IP do cliente forjado                       | `X-Forwarded-For` aceito só dos proxies listados em `TRUST_PROXY`                                                             |
+
+Cada linha tem testes por trás. O modelo de ameaças, os riscos residuais e as notas de LGPD estão em [docs/security.md](docs/security.md). Para relatar uma vulnerabilidade, veja o [SECURITY.md](SECURITY.md).
+
+---
+
+## 🤖 O modelo de anomalia
+
+A segunda camada do motor de risco é um **Isolation Forest** treinado só com logins legítimos: ele aprende como é o normal e aponta o que foge disso. Sete features descrevem cada tentativa: distância da hora habitual, aparelho novo, rede nova, falhas recentes, onda de ataque, tempo desde o último sucesso e redes usadas nas últimas 24 horas.
+
+| Métrica (conjunto de teste sintético) | Valor  |
+| ------------------------------------- | ------ |
+| ROC-AUC                               | 0,9976 |
+| PR-AUC                                | 0,9912 |
+| Precisão com nota ≥ 0,5               | 0,9712 |
+| Recall com nota ≥ 0,5                 | 0,9440 |
+| Falsos positivos com nota ≥ 0,5       | 0,0056 |
+
+Os números medem o modelo contra cenários simulados, não contra tráfego real. O treino é reprodutível (semente fixa, versões fixadas, os mesmos bytes), e um teste de paridade prova que o Node reproduz as notas calculadas em Python. Detalhes em [ml/REPORT.md](ml/REPORT.md).
+
+---
+
+## 🚀 Como rodar
+
+**Requisitos:** Node.js 26 (npm 11 ou mais novo), Docker com Compose e [pre-commit](https://pre-commit.com/). O Docker precisa estar rodando para o `npm test`: os testes de integração sobem o próprio PostgreSQL e o próprio Valkey.
 
 ```bash
 git clone https://github.com/ADSLustosa/sentinel-auth.git
@@ -188,35 +159,76 @@ npm ci             # versões exatas do package-lock.json
 pre-commit install # varredura de segredos e verificações antes de cada commit
 ```
 
-**Rodar a API localmente:**
+**Rodar a API e o painel localmente:**
 
 ```bash
 cp .env.example .env && chmod 600 .env   # segredos locais, ignorados pelo Git
-# senhas aleatórias, cada uma gravada na sua variável e na sua URL
+# senhas e chave aleatórias, cada uma gravada onde é usada
 pg_password="$(openssl rand -hex 24)"
 valkey_password="$(openssl rand -hex 24)"
 sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=${pg_password}/" .env
 sed -i "/^DATABASE_URL=/s/:change-me@/:${pg_password}@/" .env
 sed -i "s/^VALKEY_PASSWORD=.*/VALKEY_PASSWORD=${valkey_password}/" .env
 sed -i "/^VALKEY_URL=/s/:change-me@/:${valkey_password}@/" .env
+sed -i "s|^MFA_ENCRYPTION_KEY=.*|MFA_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
 unset pg_password valkey_password
 docker compose up -d --wait              # PostgreSQL e Valkey, só em 127.0.0.1
 npm run db:migrate --workspace apps/api  # aplica as migrações do banco
 npm run build --workspace apps/api
-npm start --workspace apps/api           # http://127.0.0.1:3000/health/ready
+npm start --workspace apps/api           # API em http://127.0.0.1:3000
+npm run dev --workspace apps/web         # painel em http://localhost:5173
 ```
 
-As portas 5432 ou 6379 já estão em uso? Defina `POSTGRES_PORT` e `VALKEY_PORT` no `.env`, e as mesmas portas na `DATABASE_URL` e na `VALKEY_URL`. A `APP_ORIGIN` é a origem do front-end autorizado a mandar requisições que alteram estado (por padrão, o servidor de desenvolvimento do Vite).
+Para abrir o painel de segurança, crie uma conta, ligue a verificação em duas etapas e promova a conta:
 
-| Comando                                   | O que faz                                                                                                                                           |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run typecheck`                       | Verifica os tipos de todos os workspaces                                                                                                            |
-| `npm run lint`                            | Verifica lint e formatação (somente leitura)                                                                                                        |
-| `npm run lint:fix`                        | Aplica as correções seguras de lint e formatação                                                                                                    |
-| `npm test`                                | Roda os testes de todos os workspaces (com o Docker rodando)                                                                                        |
-| `npm run smoke:api`                       | Sobe a API compilada e confere os health checks, o cadastro, a checagem de Origin, o login sem Valkey, as rotas de sessão e o desligamento gracioso |
-| `npm run db:migrate --workspace apps/api` | Aplica as migrações do banco (`prisma migrate deploy`)                                                                                              |
-| `npm run brand`                           | Regenera os visuais do README em `assets/`                                                                                                          |
+```bash
+npm run admin:grant --workspace apps/api -- voce@example.com
+```
+
+| Comando                                    | O que faz                                                                      |
+| ------------------------------------------ | ------------------------------------------------------------------------------ |
+| `npm run typecheck`                        | Confere os tipos de todos os workspaces                                        |
+| `npm run lint`                             | Lint e conferência de formatação (só leitura)                                  |
+| `npm test`                                 | Testes de unidade e integração de todos os workspaces (com o Docker rodando)   |
+| `npm run smoke:api`                        | Sobe a API compilada e confere cada família de rotas e o desligamento gracioso |
+| `npm run e2e --workspace apps/web`         | Testes E2E com Playwright (veja [docs/operations.md](docs/operations.md))      |
+| `npm run db:migrate --workspace apps/api`  | Aplica as migrações do banco                                                   |
+| `npm run admin:grant --workspace apps/api` | Dá o papel de administrador a uma conta existente                              |
+| `npm run brand`                            | Gera de novo os visuais do README em `assets/`                                 |
+
+---
+
+## 📚 Documentação
+
+A documentação técnica em `docs/` está em inglês, o idioma de trabalho das equipes de engenharia.
+
+| Documento                                    | Conteúdo                                                              |
+| -------------------------------------------- | --------------------------------------------------------------------- |
+| [docs/architecture.md](docs/architecture.md) | Componentes, fluxo do login, modelo de dados, fronteiras de confiança |
+| [docs/security.md](docs/security.md)         | Modelo de ameaças, controles, riscos residuais, dados pessoais (LGPD) |
+| [docs/api.md](docs/api.md)                   | Todas as rotas, com requisição, resposta e códigos de erro            |
+| [docs/operations.md](docs/operations.md)     | Configuração, implantação atrás de proxy, chaves, métricas, testes    |
+| [ml/REPORT.md](ml/REPORT.md)                 | Avaliação do modelo de anomalia                                       |
+| [CHANGELOG.md](CHANGELOG.md)                 | Histórico de versões                                                  |
+
+### Como foi construído
+
+O projeto foi entregue em doze etapas revisadas, cada uma num pull request com os testes escritos antes do código:
+
+| Etapa | Escopo                                                                            | Pull requests                                                                                                          |
+| ----- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| 1     | Monorepo e higiene do repositório                                                 | [#2](https://github.com/ADSLustosa/sentinel-auth/pull/2), [#3](https://github.com/ADSLustosa/sentinel-auth/pull/3)     |
+| 2     | Docker Compose, esqueleto NestJS, health checks, configuração validada            | [#8](https://github.com/ADSLustosa/sentinel-auth/pull/8)                                                               |
+| 3     | Schema do banco com Prisma                                                        | [#12](https://github.com/ADSLustosa/sentinel-auth/pull/12)                                                             |
+| 4     | Cadastro com Argon2id e consulta de senha vazada                                  | [#19](https://github.com/ADSLustosa/sentinel-auth/pull/19)                                                             |
+| 5     | Login, sessões, cookies `__Host-`, listar e revogar sessões                       | [#21](https://github.com/ADSLustosa/sentinel-auth/pull/21), [#24](https://github.com/ADSLustosa/sentinel-auth/pull/24) |
+| 6     | Limite de tentativas distribuído e defesa contra credential stuffing              | [#26](https://github.com/ADSLustosa/sentinel-auth/pull/26)                                                             |
+| 7     | Verificação em duas etapas (TOTP, códigos de recuperação) e passkeys              | `feat/mfa`                                                                                                             |
+| 8     | Motor de risco v1: regras, nota de risco, memória de aparelhos, step-up           | `feat/risk-engine`                                                                                                     |
+| 9     | Motor de risco v2: modelo de anomalia em ONNX com métricas de avaliação           | `feat/anomaly-model`                                                                                                   |
+| 10    | Papéis de administrador, incidentes e o analista com LLM                          | `feat/incident-analyst`                                                                                                |
+| 11    | Painel de segurança em React                                                      | `feat/web-console`                                                                                                     |
+| 12    | Testes E2E, observabilidade, proxies confiáveis, documentação e a versão `v1.0.0` | `feat/release-hardening`                                                                                               |
 
 ---
 

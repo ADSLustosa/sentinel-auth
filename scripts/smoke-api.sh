@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sobe o build real da API (dist/), confere GET /health, o cadastro, a
-# checagem de Origin, o login sem Valkey, as rotas de sessão (inclusive listar
-# e revogar) e o desligamento gracioso.
+# checagem de Origin, o login sem Valkey, o segundo fator, as rotas de sessão
+# (inclusive listar e revogar) e o desligamento gracioso.
 set -euo pipefail
 
 port="${SMOKE_PORT:-3999}"
@@ -13,8 +13,8 @@ if [[ ! -f "$entry" ]]; then
 fi
 
 # As URLs apontam para a porta 1, onde nada escuta: a API sobe sem banco e
-# sem consultar a internet.
-PWNED_PASSWORDS_URL="http://127.0.0.1:1" VALKEY_URL="redis://127.0.0.1:1" APP_ORIGIN="http://localhost:5173" DATABASE_URL="postgresql://smoke:smoke@127.0.0.1:1/smoke" HOST=127.0.0.1 PORT="$port" NODE_ENV=production node "$entry" &
+# sem consultar a internet. A chave do MFA é de teste (32 bytes iguais).
+MFA_ENCRYPTION_KEY="BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=" PWNED_PASSWORDS_URL="http://127.0.0.1:1" VALKEY_URL="redis://127.0.0.1:1" APP_ORIGIN="http://localhost:5173" DATABASE_URL="postgresql://smoke:smoke@127.0.0.1:1/smoke" HOST=127.0.0.1 PORT="$port" NODE_ENV=production node "$entry" &
 pid=$!
 trap 'kill -KILL "$pid" 2>/dev/null || true' EXIT
 
@@ -86,6 +86,43 @@ if [[ "$limited" != '{"error":"rate_limit_unavailable"} 503' ]]; then
   exit 1
 fi
 echo "smoke: POST /auth/sign-in 503 sem Valkey OK"
+
+# Segundo fator sem o cookie do desafio: 401 sem consultar o Valkey. Prova a
+# rota e a fábrica do MfaChallengeStore no build.
+mfa="$(curl -sS -H 'content-type: application/json' -d '{"code":"123456"}' \
+  -w ' %{http_code}' "http://127.0.0.1:${port}/auth/mfa/verify")"
+if [[ "$mfa" != '{"error":"mfa_challenge_expired"} 401' ]]; then
+  echo "smoke: POST /auth/mfa/verify sem desafio respondeu '${mfa}'" >&2
+  exit 1
+fi
+echo "smoke: POST /auth/mfa/verify 401 sem desafio OK"
+
+# Rotas de cadastro do MFA exigem sessão: 401 sem cookie.
+mfa_status="$(curl -sS -w ' %{http_code}' "http://127.0.0.1:${port}/auth/mfa")"
+if [[ "$mfa_status" != '{"error":"unauthenticated"} 401' ]]; then
+  echo "smoke: GET /auth/mfa sem cookie respondeu '${mfa_status}'" >&2
+  exit 1
+fi
+echo "smoke: GET /auth/mfa sem cookie 401 OK"
+
+# Login com passkey sem o cookie do desafio: 401 antes de qualquer consulta
+# ao banco. O limite por IP consulta o Valkey, que está fora: fail closed (503).
+passkey="$(curl -sS -H 'content-type: application/json' \
+  -d '{"response":{"id":"AAAA"}}' \
+  -w ' %{http_code}' "http://127.0.0.1:${port}/auth/passkeys/sign-in/verify")"
+if [[ "$passkey" != '{"error":"rate_limit_unavailable"} 503' ]]; then
+  echo "smoke: login com passkey sem Valkey respondeu '${passkey}'" >&2
+  exit 1
+fi
+echo "smoke: POST /auth/passkeys/sign-in/verify 503 sem Valkey OK"
+
+# Painel de segurança sem sessão: 401. Prova o AdminController no build.
+admin="$(curl -sS -w ' %{http_code}' "http://127.0.0.1:${port}/admin/incidents")"
+if [[ "$admin" != '{"error":"unauthenticated"} 401' ]]; then
+  echo "smoke: GET /admin/incidents sem cookie respondeu '${admin}'" >&2
+  exit 1
+fi
+echo "smoke: GET /admin/incidents sem cookie 401 OK"
 
 # Sem cookie, a sessão é 401 sem consultar o Valkey. A rota só responde se o
 # Nest injetou o SessionStore (fábrica do AppModule) no build.

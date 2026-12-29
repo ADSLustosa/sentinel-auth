@@ -41,3 +41,45 @@ export function sessionCookie(token: string): string {
 export function clearedSessionCookie(): string {
   return `${SESSION_COOKIE}=; ${ATTRIBUTES}; Max-Age=0`;
 }
+
+/** Cookie do desafio de segundo fator: vive só os 5 minutos do desafio. */
+export const MFA_COOKIE = "__Host-mfa";
+
+export function mfaChallengeCookie(
+  token: string,
+  maxAgeSeconds: number,
+): string {
+  if (!TOKEN.test(token)) {
+    throw new Error("Challenge token must be base64url");
+  }
+  return `${MFA_COOKIE}=${token}; ${ATTRIBUTES}; Max-Age=${maxAgeSeconds}`;
+}
+
+export function clearedMfaCookie(): string {
+  return `${MFA_COOKIE}=; ${ATTRIBUTES}; Max-Age=0`;
+}
+
+/** Cookie do desafio de login com passkey: vive só os 5 minutos do desafio. */
+export const WEBAUTHN_COOKIE = "__Host-webauthn";
+
+export function webauthnCookie(token: string, maxAgeSeconds: number): string {
+  if (!TOKEN.test(token)) {
+    throw new Error("Challenge token must be base64url");
+  }
+  return `${WEBAUTHN_COOKIE}=${token}; ${ATTRIBUTES}; Max-Age=${maxAgeSeconds}`;
+}
+
+export function clearedWebauthnCookie(): string {
+  return `${WEBAUTHN_COOKIE}=; ${ATTRIBUTES}; Max-Age=0`;
+}
+
+/** Cookie de aparelho: um sinal do motor de risco, não uma credencial. */
+export const DEVICE_COOKIE = "__Host-device";
+const DEVICE_MAX_AGE = 365 * 24 * 60 * 60;
+
+export function deviceCookie(token: string): string {
+  if (!TOKEN.test(token)) {
+    throw new Error("Device token must be base64url");
+  }
+  return `${DEVICE_COOKIE}=${token}; ${ATTRIBUTES}; Max-Age=${DEVICE_MAX_AGE}`;
+}
